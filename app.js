@@ -1010,8 +1010,12 @@ if (typeof document !== 'undefined') {
       $('carrinho').scrollIntoView({ behavior: 'smooth' });
     });
     /* Só mostra o checkout (nome, WhatsApp, entrega, pagamento) quando o
-       cliente toca em "Finalizar pedido", depois de montar o carrinho. */
-    $('btn-finalizar').addEventListener('click', function () {
+       cliente toca em "Finalizar pedido", depois de montar o carrinho.
+       O botão e o checkout começam visíveis no HTML e o JS esconde na carga:
+       assim, se o navegador estiver com o app.js antigo em cache, o fluxo
+       antigo continua funcionando em vez de travar sem o botão. */
+    var btnFin = $('btn-finalizar');
+    if (btnFin) btnFin.addEventListener('click', function () {
       if (!carrinho.length) return;
       $('checkout').hidden = false;
       $('checkout').scrollIntoView({ behavior: 'smooth' });
