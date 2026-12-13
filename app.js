@@ -69,7 +69,7 @@ var FALLBACK = {
     { dia: 'Sábado', produto: 'Marmita 1 L', preco: 38.99, obs: '' },
     { dia: 'Sábado', produto: 'Marmita 770 ml', preco: 30.99, obs: '' }
   ],
-  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5 }
+  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5, pixChave: '66.840.972/0001-00', pixRazaoSocial: 'Marco Antônio Silva de Freitas' }
 };
 
 /* ---------- utilidades ---------- */
@@ -77,16 +77,43 @@ function brl(v) {
   return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 function num(v, padrao) {
-  var n = parseFloat(v);
+  if (typeof v === 'number') return isNaN(v) ? padrao : v;
+  /* aceita decimal brasileiro ("0,2" -> 0.2; "1.234,56" -> 1234.56) */
+  var s = String(v == null ? '' : v).trim();
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g, '').replace(',', '.');
+  var n = parseFloat(s);
   return isNaN(n) ? padrao : n;
 }
 function diaDaSemana(data) { return DIAS[data.getDay()]; }
 function ehMarmita(nome) { return nome.indexOf('Marmita') === 0; }
 function tamanhoPorNome(data, nome) {
+  if (!nome) return null;
   for (var i = 0; i < data.tamanhos.length; i++) {
     if (data.tamanhos[i].nome === nome) return data.tamanhos[i];
   }
+  /* tolerante: compara pelo número quando o nome exato não existe
+     (ex.: "330" encontra "330 ml"; "770" encontra "Marmita 770 ml") */
+  var num = String(nome).replace(/[^0-9]/g, '');
+  if (!num) return null;
+  var ehMarmita = /marmita/i.test(String(nome));
+  for (var j = 0; j < data.tamanhos.length; j++) {
+    var tn = data.tamanhos[j].nome;
+    if (tn.replace(/[^0-9]/g, '') === num && /marmita/i.test(tn) === ehMarmita) return data.tamanhos[j];
+  }
+  for (var k = 0; k < data.tamanhos.length; k++) {
+    if (data.tamanhos[k].nome.replace(/[^0-9]/g, '') === num) return data.tamanhos[k];
+  }
   return null;
+}
+/* Normaliza um tamanho vindo da planilha para o nome canônico do cardápio:
+   "330" -> "330 ml", "330ml" -> "330 ml", "Marmita 770 ml" fica igual. */
+function normalizarTamanhoTexto(s) {
+  var t = String(s || '').trim();
+  if (!t) return t;
+  if (/marmita/i.test(t)) return t;
+  var m = t.match(/^(\d+)\s*(ml|l)?$/i);
+  if (m) return m[1] + ' ml';
+  return t;
 }
 function adicionalPorNome(data, nome) {
   for (var i = 0; i < data.adicionais.length; i++) {
@@ -235,20 +262,61 @@ function descricaoItem(data, item) {
 }
 
 /* ---------- mensagem do WhatsApp ---------- */
-function montarMensagem(data, carrinho, checkout, ctx) {
-  var linhas = ['*NOVO PEDIDO — Açaí do Morenão*', 'Cliente: ' + checkout.nome];
-  linhas.push(checkout.entrega === 'Tele-entrega' ? 'Tele-entrega' : 'Retirada no balcão');
-  if (checkout.entrega === 'Tele-entrega' && checkout.endereco) {
-    linhas.push('Endereço: ' + checkout.endereco);
-  }
-  linhas.push('Pagamento: ' + checkout.pagamento, '');
-  carrinho.forEach(function (item, i) {
-    var desc = descricaoItem(data, item);
-    linhas.push((i + 1) + ') ' + desc[0] + ' — ' + brl(precoItem(data, item, ctx)));
-    for (var j = 1; j < desc.length; j++) linhas.push('   ' + desc[j]);
+/* "Adicionais: Nutella - R$ 8,00, Creme de Morango - R$ 5,00".
+   semAcrescimo=true para os copos de combo (o preço do combo não soma o
+   acréscimo de marmita; copos avulsos somam, como em precoCopo). */
+function textoAdicionais(data, adicionais, tamanhoNome, semAcrescimo) {
+  var partes = [];
+  adicionais.forEach(function (a) {
+    var ad = adicionalPorNome(data, a.nome);
+    if (!ad || a.qtd <= 0) return;
+    var p = ad.preco + ((!semAcrescimo && ehMarmita(tamanhoNome)) ? data.config.acrescimoMarmita : 0);
+    partes.push(a.nome + (a.qtd > 1 ? ' x' + a.qtd : '') + ' - ' + brl(p * a.qtd));
   });
-  linhas.push('', 'Total: ' + brl(totalCarrinho(data, carrinho, ctx)));
+  return partes.join(', ');
+}
+function montarMensagem(data, carrinho, checkout, ctx) {
+  var linhas = ['Olá! Gostaria de fazer um pedido no Açaí do Morenão 💜',
+    '👤 Nome: ' + checkout.nome];
+  carrinho.forEach(function (item, i) {
+    var n = i + 1;
+    if (item.tipo === 'copo') {
+      linhas.push('🥤 Copo ' + n + ': ' + item.tamanho);
+      if (item.frutas.length) linhas.push('🍌 Frutas: ' + item.frutas.join(', '));
+      if (item.acomp.length) linhas.push('🥣 Acompanhamentos: ' + item.acomp.join(', '));
+      var ad = textoAdicionais(data, item.adicionais, item.tamanho, false);
+      if (ad) linhas.push('✨ Adicionais: ' + ad);
+    } else if (item.tipo === 'garrafinha') {
+      linhas.push('🧋 Garrafinha ' + n + ': ' + item.sabor + ' 300 ml');
+      if (item.nutella) linhas.push('✨ Nutella - ' + brl(data.config.nutellaGarrafinha));
+    } else if (item.tipo === 'especial') {
+      linhas.push('🥤 Especial ' + n + ': ' + item.nome + ' ' + item.tamanho);
+      if (item.gratis) linhas.push('🎁 Item grátis: ' + item.gratis);
+    } else if (item.tipo === 'combo') {
+      linhas.push('🎁 Combo ' + n + ': ' + item.nome);
+      item.copos.forEach(function (copo, j) {
+        linhas.push('🥤 Copo ' + (j + 1) + ': ' + copo.tamanho);
+        if (copo.frutas.length) linhas.push('🍌 Frutas: ' + copo.frutas.join(', '));
+        if (copo.acomp.length) linhas.push('🥣 Acompanhamentos: ' + copo.acomp.join(', '));
+        var adc = textoAdicionais(data, copo.adicionais, copo.tamanho, true);
+        if (adc) linhas.push('✨ Adicionais: ' + adc);
+      });
+    }
+  });
+  linhas.push('🛵 Retirada/entrega: ' + (checkout.entrega === 'Tele-entrega' ? 'Tele-entrega' : 'Retirada no balcão'));
+  if (checkout.entrega === 'Tele-entrega') {
+    if (checkout.mesmoEndereco) linhas.push('📍 Endereço: mesmo endereço de sempre');
+    else if (checkout.endereco) linhas.push('📍 Endereço: ' + checkout.endereco);
+  }
+  linhas.push('💰 Total: ' + brl(totalCarrinho(data, carrinho, ctx)));
   if (ctx.primeiraCompra) linhas.push('(Primeira compra — 20% OFF aplicado nos copos Monte seu Açaí)');
+  linhas.push('💳 Forma de pagamento: ' + checkout.pagamento);
+  if (checkout.pagamento === 'Pix') {
+    linhas.push('📱 Pix (CNPJ): ' + data.config.pixChave);
+    linhas.push('🏢 Razão social: ' + data.config.pixRazaoSocial);
+    linhas.push('📎 Após o pagamento, enviar o comprovante pelo WhatsApp.');
+  }
+  linhas.push('Pedido montado pelo site do Açaí do Morenão.');
   return linhas.join('\n');
 }
 
@@ -331,7 +399,7 @@ function converterAba(tab, dados) {
         nome: String(l[0]),
         de: num(l[indice(r, 'De')], 0),
         por: num(l[indice(r, 'Por')], 0),
-        copos: String(l[indice(r, 'Tamanhos')] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean),
+        copos: String(l[indice(r, 'Tamanhos')] || '').split(';').map(function (s) { return normalizarTamanhoTexto(s.trim()); }).filter(Boolean),
         desc: l[indice(r, 'Descrição')] ? String(l[indice(r, 'Descrição')]) : ''
       };
     });
@@ -375,6 +443,8 @@ function aplicarPlanilha(dados, resultados) {
         if (conv.acrescimo_adicional_marmita !== undefined) dados.config.acrescimoMarmita = num(conv.acrescimo_adicional_marmita, 2);
         if (conv.desconto_primeira_compra !== undefined) dados.config.descontoPrimeira = num(conv.desconto_primeira_compra, 0.2);
         if (conv.nutella_garrafinha !== undefined) dados.config.nutellaGarrafinha = num(conv.nutella_garrafinha, 5);
+        if (conv.pix_chave) dados.config.pixChave = String(conv.pix_chave);
+        if (conv.pix_razao_social) dados.config.pixRazaoSocial = String(conv.pix_razao_social);
       }
       ok++;
     } catch (e) { /* mantém o fallback desta aba */ }
@@ -404,7 +474,9 @@ if (typeof module !== 'undefined' && module.exports) {
     precoGarrafinha: precoGarrafinha, precoEspecial: precoEspecial, precoCombo: precoCombo,
     precoItem: precoItem, totalCarrinho: totalCarrinho, descricaoItem: descricaoItem,
     montarMensagem: montarMensagem, parseGviz: parseGviz, converterAba: converterAba,
-    aplicarPlanilha: aplicarPlanilha, tamanhoDaPromo: tamanhoDaPromo
+    aplicarPlanilha: aplicarPlanilha, tamanhoDaPromo: tamanhoDaPromo,
+    normalizarTamanhoTexto: normalizarTamanhoTexto, tamanhoPorNome: tamanhoPorNome,
+    textoAdicionais: textoAdicionais, num: num
   };
 }
 
@@ -654,6 +726,7 @@ if (typeof document !== 'undefined') {
     var box = $('lista-combos');
     box.innerHTML = '';
     DATA.combos.forEach(function (combo, i) {
+      try {
       var estado = estadoCombo(i, combo);
       var card = el('div', 'card');
       card.appendChild(el('h3', '', combo.nome + ' — ' + combo.desc));
@@ -667,7 +740,8 @@ if (typeof document !== 'undefined') {
         precoEl.appendChild(document.createTextNode(' ' + brl(preco)));
       }
       combo.copos.forEach(function (tam, j) {
-        var t = tamanhoPorNome(DATA, tam);
+        /* tamanho desconhecido nunca pode quebrar a seção: usa o primeiro tamanho */
+        var t = tamanhoPorNome(DATA, tam) || DATA.tamanhos[0];
         var copoBox = el('div', 'copo-combo');
         copoBox.appendChild(el('h4', '', 'Copo ' + (j + 1) + ' — ' + tam));
         var frutasBox = el('div', 'chips');
@@ -730,6 +804,7 @@ if (typeof document !== 'undefined') {
       card.appendChild(btn);
       atualizarPreco();
       box.appendChild(card);
+      } catch (e) { /* combo com dados inválidos: pula sem esvaziar a seção */ }
     });
   }
   function comboParaCarrinho(i, combo) {
@@ -745,6 +820,71 @@ if (typeof document !== 'undefined') {
         return { tamanho: c.tamanho, frutas: c.frutas.slice(), acomp: c.acomp.slice(), adicionais: adics };
       })
     };
+  }
+
+  /* ----- promoções ----- */
+  function renderPromocoes() {
+    var hoje = new Date();
+    var boxDia = $('promos-dia');
+    boxDia.innerHTML = '';
+    if (hoje.getDay() === 0) {
+      boxDia.appendChild(el('p', '', 'Hoje a loja está fechada. Voltamos segunda às 11h!'));
+    } else {
+      var promos = promosDoDia(DATA, hoje);
+      if (!promos.length) {
+        boxDia.appendChild(el('p', '', 'Hoje não há promoção ativa.'));
+      } else {
+        var ul = el('ul');
+        promos.forEach(function (p) {
+          ul.appendChild(el('li', '', p.produto + ' por ' + brl(p.preco) + (p.obs ? ' (' + p.obs + ')' : '')));
+        });
+        boxDia.appendChild(ul);
+      }
+    }
+    var tab = $('tabela-semana');
+    tab.innerHTML = '';
+    ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].forEach(function (dia) {
+      var lista = DATA.promocoes.filter(function (p) { return p.dia === dia; });
+      if (!lista.length) return;
+      var linha = el('div', 'promo-dia');
+      linha.appendChild(el('strong', '', dia + ': '));
+      linha.appendChild(document.createTextNode(lista.map(function (p) {
+        return p.produto + ' ' + brl(p.preco) + (p.obs ? ' (' + p.obs + ')' : '');
+      }).join(' · ')));
+      tab.appendChild(linha);
+    });
+  }
+
+  /* ----- caixa do Pix no checkout ----- */
+  function atualizarPixBox() {
+    var box = $('pix-box');
+    var mostrar = $('pagamento').value === 'Pix';
+    box.hidden = !mostrar;
+    if (mostrar) {
+      $('pix-chave').textContent = DATA.config.pixChave;
+      $('pix-razao').textContent = 'Razão social: ' + DATA.config.pixRazaoSocial;
+    }
+  }
+  function copiarPix() {
+    var chave = DATA.config.pixChave;
+    var btn = $('btn-copiar-pix');
+    function ok() {
+      btn.textContent = 'Copiado ✓';
+      setTimeout(function () { btn.textContent = 'Copiar'; }, 1500);
+    }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = chave;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); ok(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(chave).then(ok, fallback);
+    } else { fallback(); }
   }
 
   /* ----- carrinho ----- */
@@ -775,12 +915,32 @@ if (typeof document !== 'undefined') {
       box.appendChild(linha);
     });
     $('total-carrinho').textContent = brl(totalCarrinho(DATA, carrinho, ctx()));
+    var flut = $('btn-carrinho-flutuante');
+    if (flut) {
+      flut.textContent = 'Carrinho (' + carrinho.length + ') · ' + brl(totalCarrinho(DATA, carrinho, ctx()));
+    }
     renderTamanhos();
     atualizarBuilder();
   }
 
   /* ----- checkout ----- */
   function initCheckout() {
+    $('btn-carrinho-flutuante').addEventListener('click', function () {
+      $('carrinho').scrollIntoView({ behavior: 'smooth' });
+    });
+    $('pagamento').addEventListener('change', atualizarPixBox);
+    $('btn-copiar-pix').addEventListener('click', copiarPix);
+    atualizarPixBox();
+    var mesmoCb = $('mesmo-endereco');
+    var enderecoInput = $('endereco');
+    /* preenche o último endereço digitado, salvo no navegador */
+    try {
+      var salvo = localStorage.getItem('acaidomorenao-endereco');
+      if (salvo) enderecoInput.value = salvo;
+    } catch (e) {}
+    mesmoCb.addEventListener('change', function () {
+      enderecoInput.disabled = mesmoCb.checked;
+    });
     var radios = document.querySelectorAll('input[name="entrega"]');
     Array.prototype.forEach.call(radios, function (r) {
       r.addEventListener('change', function () {
@@ -803,13 +963,17 @@ if (typeof document !== 'undefined') {
       if (!carrinho.length) { alert('Seu carrinho está vazio. Monte um açaí ou escolha um item do cardápio.'); return; }
       if (!nome) { alert('Informe seu nome para o pedido.'); $('nome').focus(); return; }
       var entrega = document.querySelector('input[name="entrega"]:checked').value;
-      var endereco = $('endereco').value.trim();
-      if (entrega === 'Tele-entrega' && !endereco) {
+      var mesmoEndereco = mesmoCb.checked;
+      var endereco = enderecoInput.value.trim();
+      if (entrega === 'Tele-entrega' && !mesmoEndereco && !endereco) {
         alert('Informe o endereço para entrega.');
-        $('endereco').focus();
+        enderecoInput.focus();
         return;
       }
-      var checkout = { nome: nome, entrega: entrega, endereco: endereco, pagamento: $('pagamento').value };
+      if (entrega === 'Tele-entrega' && !mesmoEndereco && endereco) {
+        try { localStorage.setItem('acaidomorenao-endereco', endereco); } catch (e) {}
+      }
+      var checkout = { nome: nome, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: $('pagamento').value };
       var msg = montarMensagem(DATA, carrinho, checkout, ctx());
       var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
       window.open(url, '_blank');
@@ -826,7 +990,9 @@ if (typeof document !== 'undefined') {
     renderGarrafinhas();
     renderEspeciais();
     renderCombos();
+    renderPromocoes();
     renderCarrinho();
+    atualizarPixBox();
   }
 
   document.addEventListener('DOMContentLoaded', function () {

@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 
+html { scroll-behavior: smooth; }
+
 body {
   margin: 0;
   background: var(--roxo);
@@ -73,6 +75,36 @@ h3 { font-size: 17px; margin-top: 18px; }
   font-weight: 700;
 }
 
+/* ---------- navegação fixa ---------- */
+.nav-fixa {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 8px 12px;
+  background: rgba(14, 2, 37, 0.97);
+  border-bottom: 1px solid #3A2270;
+}
+.nav-fixa a {
+  flex: 1;
+  text-align: center;
+  font-family: 'Oswald', sans-serif;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: .5px;
+  text-transform: uppercase;
+  text-decoration: none;
+  color: var(--branco);
+  border: 1px solid var(--bege);
+  border-radius: 999px;
+  padding: 8px 4px;
+}
+.nav-fixa a:active { background: var(--dourado); color: var(--roxo); border-color: var(--dourado); }
+
 /* ---------- layout ---------- */
 main { max-width: 640px; margin: 0 auto; padding: 8px 16px 24px; }
 .secao {
@@ -81,6 +113,7 @@ main { max-width: 640px; margin: 0 auto; padding: 8px 16px 24px; }
   border-radius: 16px;
   padding: 18px 16px;
   margin-top: 16px;
+  scroll-margin-top: 64px;
 }
 .secao-desc { color: var(--texto-claro); margin: 0 0 4px; font-size: 14px; }
 .limite { font-family: 'Nunito', sans-serif; font-size: 13px; color: var(--texto-apagado); text-transform: none; letter-spacing: 0; }
@@ -171,6 +204,12 @@ select, input[type="text"] {
   font-size: 15px;
   margin-top: 4px;
 }
+input[type="text"]:disabled { opacity: .45; }
+.check-mesmo-endereco {
+  display: flex; align-items: flex-start; gap: 8px;
+  margin-top: 10px; font-weight: 700; font-size: 14px;
+}
+.check-mesmo-endereco input { width: 18px; height: 18px; accent-color: var(--dourado); margin-top: 2px; }
 select { margin-top: 10px; }
 label { display: block; font-weight: 700; margin-top: 14px; }
 .check-linha { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-weight: 700; font-size: 14px; }
@@ -187,6 +226,52 @@ label { display: block; font-weight: 700; margin-top: 14px; }
 .copo-combo h4 { margin: 0 0 8px; font-family: 'Oswald', sans-serif; color: var(--dourado); text-transform: uppercase; font-size: 15px; }
 .copo-combo .chips { margin-bottom: 6px; }
 .copo-combo .chip { padding: 6px 11px; font-size: 13px; }
+
+/* ---------- promoções ---------- */
+#promos-dia ul { margin: 6px 0 0; padding-left: 18px; font-weight: 700; }
+#promos-dia li { margin-bottom: 4px; }
+.promo-dia { padding: 8px 0; border-bottom: 1px dashed var(--bege); font-size: 14px; }
+.promo-dia:last-child { border-bottom: none; }
+.promo-dia strong { color: var(--dourado); }
+
+/* ---------- caixa do Pix ---------- */
+.pix-box {
+  background: var(--roxo-card2);
+  border: 1px solid var(--dourado);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 14px;
+}
+.pix-box p { margin: 6px 0; }
+.pix-chave {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 800;
+  color: var(--dourado);
+  font-size: 17px;
+  word-break: break-all;
+}
+.pix-chave .btn { padding: 8px 14px; font-size: 14px; }
+
+/* ---------- botão flutuante do carrinho ---------- */
+.btn-carrinho-flutuante {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  border: none;
+  border-radius: 999px;
+  background: var(--dourado);
+  color: var(--roxo);
+  font-family: 'Nunito', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 13px 18px;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
 
 /* ---------- botões ---------- */
 .btn {

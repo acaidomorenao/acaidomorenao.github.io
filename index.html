@@ -21,6 +21,13 @@
   <p id="fonte-dados" class="fonte-dados"></p>
 </header>
 
+<nav class="nav-fixa" aria-label="Seções do cardápio">
+  <a href="#monte">Copos</a>
+  <a href="#garrafinhas">Garrafinhas</a>
+  <a href="#combos">Combos</a>
+  <a href="#promocoes">Promoções</a>
+</nav>
+
 <main>
   <!-- MONTE SEU AÇAÍ -->
   <section id="monte" class="secao">
@@ -69,6 +76,16 @@
     <div id="lista-combos" class="cards"></div>
   </section>
 
+  <!-- PROMOÇÕES -->
+  <section id="promocoes" class="secao">
+    <h2>Promoções</h2>
+    <p class="secao-desc">Todo dia tem uma promo. Os preços promocionais já aparecem aplicados no cardápio.</p>
+    <h3>Hoje</h3>
+    <div id="promos-dia"></div>
+    <h3>Na semana</h3>
+    <div id="tabela-semana"></div>
+  </section>
+
   <!-- CARRINHO -->
   <section id="carrinho" class="secao">
     <h2>Seu carrinho</h2>
@@ -92,9 +109,12 @@
       <label><input type="radio" name="entrega" value="Retirada" checked> Retirada no balcão</label>
       <label><input type="radio" name="entrega" value="Tele-entrega"> Tele-entrega</label>
     </div>
-    <label id="campo-endereco" hidden>Endereço para entrega
-      <input type="text" id="endereco" placeholder="Rua, número, bairro, ponto de referência">
-    </label>
+    <div id="campo-endereco" hidden>
+      <label>Endereço para entrega
+        <input type="text" id="endereco" placeholder="Rua, número, bairro, ponto de referência" autocomplete="street-address">
+      </label>
+      <label class="check-mesmo-endereco"><input type="checkbox" id="mesmo-endereco"> Entrega no mesmo endereço de sempre</label>
+    </div>
     <label>Forma de pagamento
       <select id="pagamento">
         <option>Pix</option>
@@ -102,6 +122,12 @@
         <option>Dinheiro</option>
       </select>
     </label>
+    <div id="pix-box" class="pix-box" hidden>
+      <p><strong>Pix (CNPJ)</strong></p>
+      <p class="pix-chave"><span id="pix-chave"></span> <button id="btn-copiar-pix" class="btn btn-add" type="button">Copiar</button></p>
+      <p id="pix-razao"></p>
+      <p class="obs">Após o pagamento, envie o comprovante pelo WhatsApp.</p>
+    </div>
     <button id="btn-enviar" class="btn btn-whats">Enviar pedido no WhatsApp</button>
     <p class="obs">O pedido chega como mensagem no WhatsApp da loja. A taxa de entrega é combinada conforme a região.</p>
   </section>
@@ -113,6 +139,8 @@
   <p>Seg–Qui 11:00–17:30 e 20–23h &bull; Sex 11:00–17:30 &bull; Sáb 12–18h &bull; Dom fechado</p>
   <p>WhatsApp (67) 99143-2309 &bull; Instagram @acaidomorenaocg</p>
 </footer>
+
+<button id="btn-carrinho-flutuante" class="btn-carrinho-flutuante" type="button">Carrinho (0) · R$ 0,00</button>
 
 <script src="app.js"></script>
 </body>
