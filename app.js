@@ -297,9 +297,11 @@ function descricaoItem(data, item) {
       var partes = ['Copo ' + (i + 1) + ' (' + copo.tamanho + ')'];
       if (copo.frutas.length) partes.push('frutas: ' + copo.frutas.join(', '));
       if (copo.acomp.length) partes.push('acomp: ' + copo.acomp.join(', '));
-      partes.push(brl(precoCopoCombo(data, item, copo, i)));
       linhas.push(partes.join(' — '));
       linhas = linhas.concat(linhasAdicionais(data, copo.adicionais, copo.tamanho));
+      /* O total do copo fica DEPOIS dos adicionais, para não parecer que
+         o adicional é somado por fora: o valor já inclui tudo do copo. */
+      linhas.push('Total Copo ' + (i + 1) + ': ' + brl(precoCopoCombo(data, item, copo, i)));
     });
   }
   return linhas;
@@ -343,11 +345,14 @@ function montarMensagem(data, carrinho, checkout, ctx) {
     } else if (item.tipo === 'combo') {
       linhas.push('🎁 Combo: ' + item.nome + ' — ' + brl(precoCombo(data, item, ctx.dataRef)));
       item.copos.forEach(function (copo, j) {
-        linhas.push('🥤 Copo ' + (j + 1) + ': ' + copo.tamanho + ' — ' + brl(precoCopoCombo(data, item, copo, j)));
+        linhas.push('🥤 Copo ' + (j + 1) + ': ' + copo.tamanho);
         if (copo.frutas.length) linhas.push('🍌 Frutas: ' + copo.frutas.join(', '));
         if (copo.acomp.length) linhas.push('🥣 Acompanhamentos: ' + copo.acomp.join(', '));
         var adc = textoAdicionais(data, copo.adicionais, copo.tamanho, true);
         if (adc) linhas.push('✨ Adicionais: ' + adc);
+        /* Total do copo depois dos adicionais, pelo mesmo motivo do carrinho:
+           o valor já inclui tudo do copo. */
+        linhas.push('Total Copo ' + (j + 1) + ': ' + brl(precoCopoCombo(data, item, copo, j)));
       });
     }
   });
