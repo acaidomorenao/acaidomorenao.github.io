@@ -994,6 +994,12 @@ if (typeof document !== 'undefined') {
     if (flut) {
       flut.textContent = 'Carrinho (' + carrinho.length + ') · ' + brl(totalCarrinho(DATA, carrinho, ctx()));
     }
+    /* O botão "Finalizar pedido" só aparece quando há itens no carrinho.
+       O checkout (nome, WhatsApp etc.) fica escondido até o cliente tocar nele,
+       para poder montar o carrinho inteiro antes de informar os dados. */
+    var btnFin = $('btn-finalizar');
+    if (btnFin) btnFin.hidden = !carrinho.length;
+    if (!carrinho.length) $('checkout').hidden = true;
     renderTamanhos();
     atualizarBuilder();
   }
@@ -1002,6 +1008,13 @@ if (typeof document !== 'undefined') {
   function initCheckout() {
     $('btn-carrinho-flutuante').addEventListener('click', function () {
       $('carrinho').scrollIntoView({ behavior: 'smooth' });
+    });
+    /* Só mostra o checkout (nome, WhatsApp, entrega, pagamento) quando o
+       cliente toca em "Finalizar pedido", depois de montar o carrinho. */
+    $('btn-finalizar').addEventListener('click', function () {
+      if (!carrinho.length) return;
+      $('checkout').hidden = false;
+      $('checkout').scrollIntoView({ behavior: 'smooth' });
     });
     $('pagamento').addEventListener('change', atualizarPixBox);
     $('pagamento').addEventListener('change', atualizarTrocoBox);
