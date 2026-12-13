@@ -128,6 +128,18 @@
       <p id="pix-razao"></p>
       <p class="obs">Após o pagamento, envie o comprovante pelo WhatsApp.</p>
     </div>
+    <div id="troco-box" class="pix-box" hidden>
+      <p><strong>Precisa de troco?</strong></p>
+      <div class="radio-grupo">
+        <label><input type="radio" name="troco" value="nao" checked> Não</label>
+        <label><input type="radio" name="troco" value="sim"> Sim</label>
+      </div>
+      <div id="campo-troco-valor" hidden>
+        <label>Troco para quanto?
+          <input type="text" id="troco-valor" placeholder="Ex.: 100,00" inputmode="decimal">
+        </label>
+      </div>
+    </div>
     <button id="btn-enviar" class="btn btn-whats">Enviar pedido no WhatsApp</button>
     <p class="obs">O pedido chega como mensagem no WhatsApp da loja. A taxa de entrega é combinada conforme a região.</p>
   </section>

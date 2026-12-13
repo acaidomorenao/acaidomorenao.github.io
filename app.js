@@ -316,6 +316,10 @@ function montarMensagem(data, carrinho, checkout, ctx) {
     linhas.push('🏢 Razão social: ' + data.config.pixRazaoSocial);
     linhas.push('📎 Após o pagamento, enviar o comprovante pelo WhatsApp.');
   }
+  if (checkout.pagamento === 'Dinheiro') {
+    if (checkout.trocoPara) linhas.push('💵 Troco para: ' + brl(checkout.trocoPara));
+    else linhas.push('💵 Troco: não precisa');
+  }
   linhas.push('Pedido montado pelo site do Açaí do Morenão.');
   return linhas.join('\n');
 }
@@ -887,6 +891,23 @@ if (typeof document !== 'undefined') {
     } else { fallback(); }
   }
 
+  /* ----- caixa do troco no checkout (pagamento em dinheiro) ----- */
+  function atualizarCampoTroco() {
+    var sim = document.querySelector('input[name="troco"]:checked');
+    $('campo-troco-valor').hidden = !(sim && sim.value === 'sim');
+  }
+  function atualizarTrocoBox() {
+    var box = $('troco-box');
+    var mostrar = $('pagamento').value === 'Dinheiro';
+    box.hidden = !mostrar;
+    if (mostrar) atualizarCampoTroco();
+  }
+  function lerTroco() {
+    var raw = $('troco-valor').value.trim().replace(/R\$\s*/i, '').replace(/\./g, '').replace(',', '.');
+    var v = parseFloat(raw);
+    return (isNaN(v) || v <= 0) ? null : v;
+  }
+
   /* ----- carrinho ----- */
   function renderCarrinho() {
     var box = $('itens-carrinho');
@@ -929,8 +950,13 @@ if (typeof document !== 'undefined') {
       $('carrinho').scrollIntoView({ behavior: 'smooth' });
     });
     $('pagamento').addEventListener('change', atualizarPixBox);
+    $('pagamento').addEventListener('change', atualizarTrocoBox);
     $('btn-copiar-pix').addEventListener('click', copiarPix);
     atualizarPixBox();
+    atualizarTrocoBox();
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="troco"]'), function (r) {
+      r.addEventListener('change', atualizarCampoTroco);
+    });
     var mesmoCb = $('mesmo-endereco');
     var enderecoInput = $('endereco');
     /* preenche o último endereço digitado, salvo no navegador */
@@ -973,7 +999,18 @@ if (typeof document !== 'undefined') {
       if (entrega === 'Tele-entrega' && !mesmoEndereco && endereco) {
         try { localStorage.setItem('acaidomorenao-endereco', endereco); } catch (e) {}
       }
-      var checkout = { nome: nome, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: $('pagamento').value };
+      var pagamento = $('pagamento').value;
+      var trocoPara = null;
+      if (pagamento === 'Dinheiro') {
+        var trocoSim = document.querySelector('input[name="troco"]:checked');
+        if (trocoSim && trocoSim.value === 'sim') {
+          trocoPara = lerTroco();
+          if (!trocoPara) { alert('Informe o valor para o troco.'); $('troco-valor').focus(); return; }
+          var total = totalCarrinho(DATA, carrinho, ctx());
+          if (trocoPara < total) { alert('O valor do troco precisa ser maior que o total do pedido (' + brl(total) + ').'); $('troco-valor').focus(); return; }
+        }
+      }
+      var checkout = { nome: nome, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: pagamento, trocoPara: trocoPara };
       var msg = montarMensagem(DATA, carrinho, checkout, ctx());
       var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
       window.open(url, '_blank');
@@ -993,6 +1030,7 @@ if (typeof document !== 'undefined') {
     renderPromocoes();
     renderCarrinho();
     atualizarPixBox();
+    atualizarTrocoBox();
   }
 
   document.addEventListener('DOMContentLoaded', function () {
