@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Açaí do Morenão — Peça pelo WhatsApp</title>
+<meta name="description" content="O açaí mais cremoso de Campo Grande. Monte seu açaí do seu jeito, peça garrafinhas, copos especiais e combos. Delivery e retirada no Morenão.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topo">
+  <img src="logo.jpg" alt="Açaí do Morenão" class="logo">
+  <h1>Açaí do Morenão</h1>
+  <p class="slogan">O açaí mais cremoso de Campo Grande!</p>
+  <p class="sub">Delivery e retirada no Morenão &bull; Peça pelo WhatsApp</p>
+  <div id="promo-hoje" class="promo-hoje" hidden></div>
+  <div id="aviso-fechado" class="aviso-fechado" hidden>Hoje a loja está fechada (domingo). Voltamos segunda às 11h!</div>
+  <p id="fonte-dados" class="fonte-dados"></p>
+</header>
+
+<main>
+  <!-- MONTE SEU AÇAÍ -->
+  <section id="monte" class="secao">
+    <h2>Monte seu açaí</h2>
+    <p class="secao-desc">Escolha o tamanho, as frutas e os acompanhamentos. Frutas e acompanhamentos além da cota custam R$ 2,00 cada.</p>
+
+    <h3>1. Tamanho</h3>
+    <div id="tamanhos" class="chips"></div>
+
+    <h3>2. Frutas <span id="limite-frutas" class="limite"></span></h3>
+    <div id="frutas" class="chips"></div>
+
+    <h3>3. Acompanhamentos <span id="limite-acomp" class="limite"></span></h3>
+    <div id="acomp" class="chips"></div>
+
+    <h3>4. Adicionais <span class="limite">nas marmitas, +R$ 2,00 por adicional</span></h3>
+    <div id="adicionais" class="adicionais"></div>
+
+    <div class="builder-resumo">
+      <div>
+        <div id="builder-desc" class="builder-desc"></div>
+        <div id="builder-preco" class="builder-preco"></div>
+      </div>
+      <button id="btn-add-copo" class="btn btn-add">Adicionar ao carrinho</button>
+    </div>
+  </section>
+
+  <!-- GARRAFINHAS -->
+  <section id="garrafinhas" class="secao">
+    <h2>Garrafinhas 300 ml</h2>
+    <p class="secao-desc">Prontinhas para levar. Adicione Nutella por R$ 5,00.</p>
+    <div id="lista-garrafinhas" class="cards"></div>
+  </section>
+
+  <!-- COPOS ESPECIAIS -->
+  <section id="especiais" class="secao">
+    <h2>Copos especiais</h2>
+    <p class="secao-desc">Incluem até 1 acompanhamento ou 1 fruta grátis.</p>
+    <div id="lista-especiais" class="cards"></div>
+  </section>
+
+  <!-- COMBOS -->
+  <section id="combos" class="secao">
+    <h2>Combos Morenão</h2>
+    <p class="secao-desc">Monte cada copo do combo com as frutas e os acompanhamentos que você quiser. Adicionais pagos à parte.</p>
+    <div id="lista-combos" class="cards"></div>
+  </section>
+
+  <!-- CARRINHO -->
+  <section id="carrinho" class="secao">
+    <h2>Seu carrinho</h2>
+    <div id="itens-carrinho" class="itens-carrinho">
+      <p class="carrinho-vazio">Seu carrinho está vazio.</p>
+    </div>
+    <label class="check-primeira">
+      <input type="checkbox" id="primeira-compra">
+      Primeira compra no WhatsApp — 20% OFF nos copos Monte seu Açaí
+    </label>
+    <div class="total-linha"><span>Total</span><strong id="total-carrinho">R$ 0,00</strong></div>
+  </section>
+
+  <!-- CHECKOUT -->
+  <section id="checkout" class="secao">
+    <h2>Finalizar pedido</h2>
+    <label>Seu nome
+      <input type="text" id="nome" placeholder="Ex.: Maria" autocomplete="name">
+    </label>
+    <div class="radio-grupo">
+      <label><input type="radio" name="entrega" value="Retirada" checked> Retirada no balcão</label>
+      <label><input type="radio" name="entrega" value="Tele-entrega"> Tele-entrega</label>
+    </div>
+    <label id="campo-endereco" hidden>Endereço para entrega
+      <input type="text" id="endereco" placeholder="Rua, número, bairro, ponto de referência">
+    </label>
+    <label>Forma de pagamento
+      <select id="pagamento">
+        <option>Pix</option>
+        <option>Cartão</option>
+        <option>Dinheiro</option>
+      </select>
+    </label>
+    <button id="btn-enviar" class="btn btn-whats">Enviar pedido no WhatsApp</button>
+    <p class="obs">O pedido chega como mensagem no WhatsApp da loja. A taxa de entrega é combinada conforme a região.</p>
+  </section>
+</main>
+
+<footer>
+  <p><strong>Açaí do Morenão</strong></p>
+  <p>Rua Américo Carlos da Costa, 936 — Campo Grande/MS</p>
+  <p>Seg–Qui 11:00–17:30 e 20–23h &bull; Sex 11:00–17:30 &bull; Sáb 12–18h &bull; Dom fechado</p>
+  <p>WhatsApp (67) 99143-2309 &bull; Instagram @acaidomorenaocg</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

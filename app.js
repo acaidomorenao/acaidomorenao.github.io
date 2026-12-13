@@ -1,0 +1,845 @@
+'use strict';
+/* Açaí do Morenão — site de pedidos (estático, GitHub Pages)
+   Os dados do cardápio vêm da planilha do Google; se a leitura falhar,
+   o site usa os dados embutidos abaixo (cardápio oficial, preços do WhatsApp, dez/2026). */
+
+var SHEET_ID = '18zxTAGQTpET4NCUfopcw-JvjXxyxuCuhXZgjHdBQfMw';
+var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+var FALLBACK = {
+  tamanhos: [
+    { nome: '330 ml', preco: 15, frutas: 1, acomp: 3, primeira: 12 },
+    { nome: '440 ml', preco: 20, frutas: 2, acomp: 4, primeira: 16 },
+    { nome: '550 ml', preco: 24, frutas: 2, acomp: 4, primeira: 19.2 },
+    { nome: 'Marmita 770 ml', preco: 35, frutas: 2, acomp: 5, primeira: 28 },
+    { nome: 'Marmita 1 L', preco: 44, frutas: 3, acomp: 5, primeira: 35.2 }
+  ],
+  frutas: ['Abacaxi', 'Banana', 'Manga'],
+  extraFruta: 2,
+  extraAcomp: 2,
+  acompanhamentos: ['Amendoim', 'Bala de Goma', 'Calda Chocolate', 'Calda Mel', 'Calda Morango', 'Chocoball', 'Coco Ralado', 'Coloreti', 'Gotas ao Leite', 'Granola Tradicional', 'Granulado', 'Leite Condensado', 'Leite em Pó', 'Ovomaltine Flocos', 'Paçoca', 'Sucrilhos'],
+  adicionais: [
+    { nome: 'Nutella', detalhe: '70g', preco: 8 },
+    { nome: 'Creme de Chocolate C/Avelã', detalhe: '70g', preco: 6 },
+    { nome: 'Creme Leitinho Protéico', detalhe: '12g Proteína', preco: 7 },
+    { nome: 'Creme de Leitinho', detalhe: '70g', preco: 5 },
+    { nome: 'Creme de Morango', detalhe: '70g', preco: 5 },
+    { nome: 'Creme de Paçoca', detalhe: '70g', preco: 5 },
+    { nome: 'Uva', detalhe: '', preco: 2 },
+    { nome: 'Kiwi', detalhe: '', preco: 2 },
+    { nome: 'Bis', detalhe: '1 un.', preco: 1.5 },
+    { nome: 'Beijinho', detalhe: '2 un.', preco: 3 },
+    { nome: 'Brigadeiro', detalhe: '2 un.', preco: 3 },
+    { nome: 'Sonho de Valsa', detalhe: '1 un.', preco: 1.5 },
+    { nome: 'Chantilly', detalhe: 'No Topo', preco: 2 }
+  ],
+  garrafinhas: [
+    { sabor: 'Tradicional', desc: 'Leite em Pó e Leite Condensado', preco: 15 },
+    { sabor: 'Mousse de Maracujá', desc: 'Mousse Caseiro de Maracujá', preco: 15 },
+    { sabor: 'Mousse de Morango', desc: 'Mousse Caseiro de Morango', preco: 15 },
+    { sabor: 'Duplo Mousse', desc: 'Mousse Caseiro de Maracujá e Morango', preco: 15 },
+    { sabor: 'Napolitano', desc: 'Mousse Caseiro de Maracujá e Morango + Nutella', preco: 20 },
+    { sabor: 'Ovomaltine', desc: 'Ovomaltine e Leite Condensado', preco: 15 },
+    { sabor: 'Paçoca', desc: 'Paçoca + Leite Condensado', preco: 15 }
+  ],
+  especiais: [
+    { nome: 'Chocolate c/Avelã e Creme Leitinho', desc: 'Creme Leitinho + Chocolate C/Avelã + Kiwi + Granola', precos: { '440 ml': 29, '550 ml': 34 } },
+    { nome: 'Morenão Supremo', desc: 'Creme de Avelã + Bis + Brigadeiro + Gotas ao Leite + Uva Verde', precos: { '550 ml': 32 } },
+    { nome: 'Tropical', desc: 'Kiwi + Banana + Manga + Granola + Coco Ralado + Calda Mel', precos: { '440 ml': 19, '550 ml': 22 } },
+    { nome: 'Paçoca Tella', desc: 'Paçoca + Nutella + Banana + Leite Condensado + Amendoim', precos: { '440 ml': 25, '550 ml': 29 } },
+    { nome: 'Chuccrunch', desc: 'Bis + Chocoball + Ovomaltine + Leite Condensado', precos: { '330 ml': 15, '440 ml': 20 } },
+    { nome: 'Nutellovers', desc: 'Nutella + Leite em Pó', precos: { '440 ml': 26, '550 ml': 30 } }
+  ],
+  combos: [
+    { nome: 'Trio', de: 45, por: 35, copos: ['330 ml', '330 ml', '330 ml'], desc: '3 copos de 330 ml' },
+    { nome: 'Dupla Morenão', de: 48, por: 42, copos: ['550 ml', '550 ml'], desc: '2 copos de 550 ml' },
+    { nome: 'Quarteto Morenão', de: 70, por: 58, copos: ['440 ml', '440 ml', '330 ml', '330 ml'], desc: '2 copos de 440 ml + 2 copos de 330 ml' }
+  ],
+  promocoes: [
+    { dia: 'Segunda', produto: 'Copo 550 ml', preco: 21, obs: '' },
+    { dia: 'Segunda', produto: 'Marmita 1 L', preco: 38.99, obs: '' },
+    { dia: 'Terça', produto: 'Copo 440 ml', preco: 17, obs: '' },
+    { dia: 'Terça', produto: 'Garrafinhas', preco: 13.49, obs: 'exceto Napolitano' },
+    { dia: 'Quarta', produto: 'Copo 550 ml', preco: 21, obs: '' },
+    { dia: 'Quarta', produto: 'Copo 440 ml', preco: 17, obs: '' },
+    { dia: 'Quinta', produto: 'Copo 440 ml', preco: 17, obs: '' },
+    { dia: 'Quinta', produto: 'Copo 330 ml', preco: 13.49, obs: '' },
+    { dia: 'Sexta', produto: 'Copo 550 ml', preco: 21, obs: '' },
+    { dia: 'Sexta', produto: 'Garrafinhas', preco: 13.49, obs: 'exceto Napolitano' },
+    { dia: 'Sábado', produto: 'Marmita 1 L', preco: 38.99, obs: '' },
+    { dia: 'Sábado', produto: 'Marmita 770 ml', preco: 30.99, obs: '' }
+  ],
+  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5 }
+};
+
+/* ---------- utilidades ---------- */
+function brl(v) {
+  return v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function num(v, padrao) {
+  var n = parseFloat(v);
+  return isNaN(n) ? padrao : n;
+}
+function diaDaSemana(data) { return DIAS[data.getDay()]; }
+function ehMarmita(nome) { return nome.indexOf('Marmita') === 0; }
+function tamanhoPorNome(data, nome) {
+  for (var i = 0; i < data.tamanhos.length; i++) {
+    if (data.tamanhos[i].nome === nome) return data.tamanhos[i];
+  }
+  return null;
+}
+function adicionalPorNome(data, nome) {
+  for (var i = 0; i < data.adicionais.length; i++) {
+    if (data.adicionais[i].nome === nome) return data.adicionais[i];
+  }
+  return null;
+}
+
+/* ---------- promoções ---------- */
+function promosDoDia(data, dataRef) {
+  var dia = diaDaSemana(dataRef);
+  return data.promocoes.filter(function (p) { return p.dia === dia; });
+}
+function promoDoProduto(data, produto, dataRef) {
+  var lista = promosDoDia(data, dataRef);
+  for (var i = 0; i < lista.length; i++) {
+    if (lista[i].produto === produto) return lista[i];
+  }
+  return null;
+}
+/* "Copo 550 ml" -> tamanho "550 ml"; "Marmita 1 L" -> "Marmita 1 L" */
+function tamanhoDaPromo(produto) {
+  return produto.replace(/^Copo /, '');
+}
+function promoCopo(data, tamanhoNome, dataRef) {
+  var lista = promosDoDia(data, dataRef);
+  for (var i = 0; i < lista.length; i++) {
+    if (tamanhoDaPromo(lista[i].produto) === tamanhoNome) return lista[i];
+  }
+  return null;
+}
+function promoGarrafinha(data, dataRef) {
+  return promoDoProduto(data, 'Garrafinhas', dataRef);
+}
+
+/* ---------- preços ---------- */
+/* copo: {tamanho, frutas[], acomp[], adicionais:[{nome,qtd}] } */
+function precoCopo(data, copo, primeiraCompra, dataRef) {
+  var t = tamanhoPorNome(data, copo.tamanho);
+  if (!t) return 0;
+  var base = t.preco;
+  var promo = promoCopo(data, copo.tamanho, dataRef);
+  if (promo) base = promo.preco;
+  if (primeiraCompra) base = Math.min(base, t.primeira);
+  var extras = Math.max(0, copo.frutas.length - t.frutas) * data.extraFruta
+    + Math.max(0, copo.acomp.length - t.acomp) * data.extraAcomp;
+  var adics = 0;
+  copo.adicionais.forEach(function (a) {
+    var ad = adicionalPorNome(data, a.nome);
+    if (!ad) return;
+    var p = ad.preco + (ehMarmita(copo.tamanho) ? data.config.acrescimoMarmita : 0);
+    adics += p * a.qtd;
+  });
+  return Math.round((base + extras + adics) * 100) / 100;
+}
+/* garrafinha: {sabor, nutella} */
+function precoGarrafinha(data, g, dataRef) {
+  var item = null;
+  for (var i = 0; i < data.garrafinhas.length; i++) {
+    if (data.garrafinhas[i].sabor === g.sabor) item = data.garrafinhas[i];
+  }
+  if (!item) return 0;
+  var base = item.preco;
+  var promo = promoGarrafinha(data, dataRef);
+  if (promo && g.sabor !== 'Napolitano') base = promo.preco;
+  if (g.nutella) base += data.config.nutellaGarrafinha;
+  return Math.round(base * 100) / 100;
+}
+/* especial: {nome, tamanho, gratis} */
+function precoEspecial(data, esp) {
+  for (var i = 0; i < data.especiais.length; i++) {
+    if (data.especiais[i].nome === esp.nome) {
+      return data.especiais[i].precos[esp.tamanho] || 0;
+    }
+  }
+  return 0;
+}
+/* combo: {nome, copos:[{tamanho, frutas[], acomp[], adicionais:[{nome,qtd}]}]} */
+function precoCombo(data, combo, dataRef) {
+  var base = null;
+  for (var i = 0; i < data.combos.length; i++) {
+    if (data.combos[i].nome === combo.nome) base = data.combos[i];
+  }
+  if (!base) return 0;
+  var total = base.por;
+  combo.copos.forEach(function (copo) {
+    var t = tamanhoPorNome(data, copo.tamanho);
+    if (!t) return;
+    total += Math.max(0, copo.frutas.length - t.frutas) * data.extraFruta
+      + Math.max(0, copo.acomp.length - t.acomp) * data.extraAcomp;
+    copo.adicionais.forEach(function (a) {
+      var ad = adicionalPorNome(data, a.nome);
+      if (!ad) return;
+      total += ad.preco * a.qtd;
+    });
+  });
+  return Math.round(total * 100) / 100;
+}
+function precoItem(data, item, ctx) {
+  if (item.tipo === 'copo') return precoCopo(data, item, ctx.primeiraCompra, ctx.dataRef);
+  if (item.tipo === 'garrafinha') return precoGarrafinha(data, item, ctx.dataRef);
+  if (item.tipo === 'especial') return precoEspecial(data, item);
+  if (item.tipo === 'combo') return precoCombo(data, item, ctx.dataRef);
+  return 0;
+}
+function totalCarrinho(data, carrinho, ctx) {
+  var total = 0;
+  carrinho.forEach(function (item) { total += precoItem(data, item, ctx); });
+  return Math.round(total * 100) / 100;
+}
+
+/* ---------- descrição dos itens (carrinho e mensagem) ---------- */
+function linhasAdicionais(data, adicionais, tamanhoNome) {
+  var linhas = [];
+  adicionais.forEach(function (a) {
+    var ad = adicionalPorNome(data, a.nome);
+    if (!ad || a.qtd <= 0) return;
+    var p = ad.preco + (ehMarmita(tamanhoNome) ? data.config.acrescimoMarmita : 0);
+    linhas.push('Adic: ' + a.nome + ' x' + a.qtd + ' — ' + brl(p * a.qtd));
+  });
+  return linhas;
+}
+function descricaoItem(data, item) {
+  var linhas = [];
+  if (item.tipo === 'copo') {
+    linhas.push('Copo ' + item.tamanho);
+    if (item.frutas.length) linhas.push('Frutas: ' + item.frutas.join(', '));
+    if (item.acomp.length) linhas.push('Acomp: ' + item.acomp.join(', '));
+    linhas = linhas.concat(linhasAdicionais(data, item.adicionais, item.tamanho));
+  } else if (item.tipo === 'garrafinha') {
+    linhas.push('Garrafinha ' + item.sabor + ' 300 ml' + (item.nutella ? ' + Nutella' : ''));
+  } else if (item.tipo === 'especial') {
+    linhas.push(item.nome + ' ' + item.tamanho);
+    if (item.gratis) linhas.push('Item grátis: ' + item.gratis);
+  } else if (item.tipo === 'combo') {
+    linhas.push('Combo ' + item.nome);
+    item.copos.forEach(function (copo, i) {
+      var partes = ['Copo ' + (i + 1) + ' (' + copo.tamanho + ')'];
+      if (copo.frutas.length) partes.push('frutas: ' + copo.frutas.join(', '));
+      if (copo.acomp.length) partes.push('acomp: ' + copo.acomp.join(', '));
+      linhas.push(partes.join(' — '));
+      linhas = linhas.concat(linhasAdicionais(data, copo.adicionais, copo.tamanho));
+    });
+  }
+  return linhas;
+}
+
+/* ---------- mensagem do WhatsApp ---------- */
+function montarMensagem(data, carrinho, checkout, ctx) {
+  var linhas = ['*NOVO PEDIDO — Açaí do Morenão*', 'Cliente: ' + checkout.nome];
+  linhas.push(checkout.entrega === 'Tele-entrega' ? 'Tele-entrega' : 'Retirada no balcão');
+  if (checkout.entrega === 'Tele-entrega' && checkout.endereco) {
+    linhas.push('Endereço: ' + checkout.endereco);
+  }
+  linhas.push('Pagamento: ' + checkout.pagamento, '');
+  carrinho.forEach(function (item, i) {
+    var desc = descricaoItem(data, item);
+    linhas.push((i + 1) + ') ' + desc[0] + ' — ' + brl(precoItem(data, item, ctx)));
+    for (var j = 1; j < desc.length; j++) linhas.push('   ' + desc[j]);
+  });
+  linhas.push('', 'Total: ' + brl(totalCarrinho(data, carrinho, ctx)));
+  if (ctx.primeiraCompra) linhas.push('(Primeira compra — 20% OFF aplicado nos copos Monte seu Açaí)');
+  return linhas.join('\n');
+}
+
+/* ---------- leitura da planilha (gviz JSON) ---------- */
+function gvizUrl(tab) {
+  return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID +
+    '/gviz/tq?tqx=out:json&sheet=' + encodeURIComponent(tab) + '&headers=1';
+}
+function parseGviz(texto) {
+  var inicio = texto.indexOf('{');
+  var fim = texto.lastIndexOf('}');
+  if (inicio < 0 || fim < 0) throw new Error('resposta gviz inválida');
+  var json = JSON.parse(texto.slice(inicio, fim + 1));
+  var tabela = json.table;
+  var rotulos = tabela.cols.map(function (c) { return c.label || ''; });
+  var linhas = (tabela.rows || []).map(function (r) {
+    return (r.c || []).map(function (cel) { return cel ? cel.v : null; });
+  });
+  return { rotulos: rotulos, linhas: linhas };
+}
+function fetchTab(tab) {
+  return fetch(gvizUrl(tab)).then(function (resp) {
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    return resp.text();
+  }).then(parseGviz);
+}
+function indice(rotulos, nome) {
+  for (var i = 0; i < rotulos.length; i++) {
+    if (rotulos[i].toLowerCase().indexOf(nome.toLowerCase()) === 0) return i;
+  }
+  return -1;
+}
+/* Converte as abas lidas para o mesmo formato do FALLBACK. Devolve null se a aba veio vazia. */
+function converterAba(tab, dados) {
+  var linhas = dados.linhas.filter(function (l) { return l[0] !== null && l[0] !== ''; });
+  if (!linhas.length) return null;
+  var r = dados.rotulos;
+  if (tab === 'Tamanhos') {
+    return linhas.map(function (l) {
+      return {
+        nome: String(l[0]),
+        preco: num(l[indice(r, 'Preço (R$)')], 0),
+        frutas: num(l[indice(r, 'Frutas')], 0),
+        acomp: num(l[indice(r, 'Acompanhamentos')], 0),
+        primeira: num(l[indice(r, 'Preço 1ª compra')], 0)
+      };
+    });
+  }
+  if (tab === 'Frutas') {
+    return { nomes: linhas.map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
+  }
+  if (tab === 'Acompanhamentos') {
+    return { nomes: linhas.map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
+  }
+  if (tab === 'Adicionais') {
+    return linhas.map(function (l) {
+      return { nome: String(l[0]), detalhe: l[1] ? String(l[1]) : '', preco: num(l[2], 0) };
+    });
+  }
+  if (tab === 'Garrafinhas') {
+    return linhas.map(function (l) {
+      return { sabor: String(l[0]), desc: l[1] ? String(l[1]) : '', preco: num(l[2], 0) };
+    });
+  }
+  if (tab === 'Especiais') {
+    return linhas.map(function (l) {
+      var precos = {};
+      var p330 = l[indice(r, 'Preço 330')];
+      var p440 = l[indice(r, 'Preço 440')];
+      var p550 = l[indice(r, 'Preço 550')];
+      if (p330 !== null && p330 !== '') precos['330 ml'] = num(p330, 0);
+      if (p440 !== null && p440 !== '') precos['440 ml'] = num(p440, 0);
+      if (p550 !== null && p550 !== '') precos['550 ml'] = num(p550, 0);
+      return { nome: String(l[0]), desc: l[1] ? String(l[1]) : '', precos: precos };
+    });
+  }
+  if (tab === 'Combos') {
+    return linhas.map(function (l) {
+      return {
+        nome: String(l[0]),
+        de: num(l[indice(r, 'De')], 0),
+        por: num(l[indice(r, 'Por')], 0),
+        copos: String(l[indice(r, 'Tamanhos')] || '').split(';').map(function (s) { return s.trim(); }).filter(Boolean),
+        desc: l[indice(r, 'Descrição')] ? String(l[indice(r, 'Descrição')]) : ''
+      };
+    });
+  }
+  if (tab === 'Promocoes') {
+    return linhas.map(function (l) {
+      return {
+        dia: String(l[0]),
+        produto: String(l[1]),
+        preco: num(l[2], 0),
+        obs: l[3] ? String(l[3]) : ''
+      };
+    });
+  }
+  if (tab === 'Config') {
+    var cfg = {};
+    linhas.forEach(function (l) { cfg[String(l[0])] = l[1]; });
+    return cfg;
+  }
+  return null;
+}
+function aplicarPlanilha(dados, resultados) {
+  var tabs = ['Tamanhos', 'Frutas', 'Acompanhamentos', 'Adicionais', 'Garrafinhas', 'Especiais', 'Combos', 'Promocoes', 'Config'];
+  var ok = 0;
+  tabs.forEach(function (tab, i) {
+    var res = resultados[i];
+    if (res.status !== 'fulfilled') return;
+    try {
+      var conv = converterAba(tab, res.value);
+      if (!conv) return;
+      if (tab === 'Tamanhos') dados.tamanhos = conv;
+      if (tab === 'Frutas') { dados.frutas = conv.nomes; dados.extraFruta = conv.extra; }
+      if (tab === 'Acompanhamentos') { dados.acompanhamentos = conv.nomes; dados.extraAcomp = conv.extra; }
+      if (tab === 'Adicionais') dados.adicionais = conv;
+      if (tab === 'Garrafinhas') dados.garrafinhas = conv;
+      if (tab === 'Especiais') dados.especiais = conv;
+      if (tab === 'Combos') dados.combos = conv;
+      if (tab === 'Promocoes') dados.promocoes = conv;
+      if (tab === 'Config') {
+        if (conv.whatsapp) dados.config.whatsapp = String(conv.whatsapp);
+        if (conv.acrescimo_adicional_marmita !== undefined) dados.config.acrescimoMarmita = num(conv.acrescimo_adicional_marmita, 2);
+        if (conv.desconto_primeira_compra !== undefined) dados.config.descontoPrimeira = num(conv.desconto_primeira_compra, 0.2);
+        if (conv.nutella_garrafinha !== undefined) dados.config.nutellaGarrafinha = num(conv.nutella_garrafinha, 5);
+      }
+      ok++;
+    } catch (e) { /* mantém o fallback desta aba */ }
+  });
+  return ok;
+}
+function carregarPlanilha() {
+  if (typeof fetch === 'undefined') return Promise.resolve(0);
+  var tabs = ['Tamanhos', 'Frutas', 'Acompanhamentos', 'Adicionais', 'Garrafinhas', 'Especiais', 'Combos', 'Promocoes', 'Config'];
+  return Promise.allSettled(tabs.map(fetchTab)).then(function (resultados) {
+    return aplicarPlanilha(DATA, resultados);
+  });
+}
+
+/* ---------- estado ---------- */
+var DATA = JSON.parse(JSON.stringify(FALLBACK));
+var carrinho = [];
+var builder = { tamanho: '440 ml', frutas: [], acomp: [], adicionais: {} };
+var comboEstado = {}; /* indice do combo -> {copos:[{frutas, acomp, adicionais:{}}]} */
+var primeiraCompra = false;
+var dadosDaPlanilha = false;
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = {
+    FALLBACK: FALLBACK, brl: brl, diaDaSemana: diaDaSemana, promosDoDia: promosDoDia,
+    promoCopo: promoCopo, promoGarrafinha: promoGarrafinha, precoCopo: precoCopo,
+    precoGarrafinha: precoGarrafinha, precoEspecial: precoEspecial, precoCombo: precoCombo,
+    precoItem: precoItem, totalCarrinho: totalCarrinho, descricaoItem: descricaoItem,
+    montarMensagem: montarMensagem, parseGviz: parseGviz, converterAba: converterAba,
+    aplicarPlanilha: aplicarPlanilha, tamanhoDaPromo: tamanhoDaPromo
+  };
+}
+
+/* ---------- interface (só roda no navegador) ---------- */
+if (typeof document !== 'undefined') {
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, classe, texto) {
+    var e = document.createElement(tag);
+    if (classe) e.className = classe;
+    if (texto !== undefined) e.textContent = texto;
+    return e;
+  }
+  function ctx() { return { primeiraCompra: primeiraCompra, dataRef: new Date() }; }
+
+  function chip(texto, sub, selecionado, aoClicar) {
+    var b = el('button', 'chip' + (selecionado ? ' selecionado' : ''));
+    b.type = 'button';
+    b.innerHTML = '';
+    b.appendChild(document.createTextNode(texto));
+    if (sub) {
+      var s = el('small', '', sub);
+      b.appendChild(s);
+    }
+    b.addEventListener('click', aoClicar);
+    return b;
+  }
+
+  /* ----- promo do dia ----- */
+  function renderPromoHoje() {
+    var hoje = new Date();
+    var box = $('promo-hoje');
+    var fechado = $('aviso-fechado');
+    if (hoje.getDay() === 0) {
+      fechado.hidden = false;
+      box.hidden = true;
+      return;
+    }
+    var promos = promosDoDia(DATA, hoje);
+    if (!promos.length) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '';
+    box.appendChild(el('div', 'promo-titulo', 'Promo de hoje (' + diaDaSemana(hoje) + ')'));
+    var ul = el('ul');
+    promos.forEach(function (p) {
+      ul.appendChild(el('li', '', p.produto + ' por ' + brl(p.preco) + (p.obs ? ' (' + p.obs + ')' : '')));
+    });
+    box.appendChild(ul);
+  }
+
+  /* ----- montador ----- */
+  function tamanhoAtual() { return tamanhoPorNome(DATA, builder.tamanho); }
+
+  function renderTamanhos() {
+    var box = $('tamanhos');
+    box.innerHTML = '';
+    DATA.tamanhos.forEach(function (t) {
+      var promo = promoCopo(DATA, t.nome, new Date());
+      var sub = promo ? ('de ' + brl(t.preco) + ' por ' + brl(promo.preco)) : brl(t.preco);
+      if (primeiraCompra) sub += ' · 1ª compra ' + brl(t.primeira);
+      box.appendChild(chip(t.nome, sub, builder.tamanho === t.nome, function () {
+        builder.tamanho = t.nome;
+        builder.frutas = [];
+        builder.acomp = [];
+        renderTamanhos(); renderFrutas(); renderAcomp(); atualizarBuilder();
+      }));
+    });
+  }
+  function renderFrutas() {
+    var t = tamanhoAtual();
+    $('limite-frutas').textContent = 'escolha até ' + t.frutas + ' grátis';
+    var box = $('frutas');
+    box.innerHTML = '';
+    DATA.frutas.forEach(function (f) {
+      var sel = builder.frutas.indexOf(f) >= 0;
+      box.appendChild(chip(f, null, sel, function () {
+        var i = builder.frutas.indexOf(f);
+        if (i >= 0) builder.frutas.splice(i, 1); else builder.frutas.push(f);
+        renderFrutas(); atualizarBuilder();
+      }));
+    });
+  }
+  function renderAcomp() {
+    var t = tamanhoAtual();
+    $('limite-acomp').textContent = 'escolha até ' + t.acomp + ' grátis';
+    var box = $('acomp');
+    box.innerHTML = '';
+    DATA.acompanhamentos.forEach(function (a) {
+      var sel = builder.acomp.indexOf(a) >= 0;
+      box.appendChild(chip(a, null, sel, function () {
+        var i = builder.acomp.indexOf(a);
+        if (i >= 0) builder.acomp.splice(i, 1); else builder.acomp.push(a);
+        renderAcomp(); atualizarBuilder();
+      }));
+    });
+  }
+  function renderAdicionais() {
+    var box = $('adicionais');
+    box.innerHTML = '';
+    DATA.adicionais.forEach(function (ad) {
+      var linha = el('div', 'adicional');
+      var nome = el('div', 'nome', ad.nome + (ad.detalhe ? ' ' : ''));
+      if (ad.detalhe) nome.appendChild(el('small', '', ad.detalhe));
+      linha.appendChild(nome);
+      var direita = el('div', 'qtd');
+      var preco = el('span', 'preco', brl(ad.preco));
+      direita.appendChild(preco);
+      var menos = el('button', '', '−');
+      menos.type = 'button';
+      var qtdEl = el('span', '', String(builder.adicionais[ad.nome] || 0));
+      var mais = el('button', '', '+');
+      mais.type = 'button';
+      menos.disabled = !(builder.adicionais[ad.nome] > 0);
+      menos.addEventListener('click', function () {
+        builder.adicionais[ad.nome] = Math.max(0, (builder.adicionais[ad.nome] || 0) - 1);
+        renderAdicionais(); atualizarBuilder();
+      });
+      mais.addEventListener('click', function () {
+        builder.adicionais[ad.nome] = (builder.adicionais[ad.nome] || 0) + 1;
+        renderAdicionais(); atualizarBuilder();
+      });
+      direita.appendChild(menos); direita.appendChild(qtdEl); direita.appendChild(mais);
+      linha.appendChild(direita);
+      box.appendChild(linha);
+    });
+  }
+  function copoDoBuilder() {
+    var adics = [];
+    Object.keys(builder.adicionais).forEach(function (nome) {
+      if (builder.adicionais[nome] > 0) adics.push({ nome: nome, qtd: builder.adicionais[nome] });
+    });
+    return { tipo: 'copo', tamanho: builder.tamanho, frutas: builder.frutas.slice(), acomp: builder.acomp.slice(), adicionais: adics };
+  }
+  function atualizarBuilder() {
+    var copo = copoDoBuilder();
+    var preco = precoCopo(DATA, copo, primeiraCompra, new Date());
+    var t = tamanhoAtual();
+    var promo = promoCopo(DATA, copo.tamanho, new Date());
+    var desc = 'Copo ' + copo.tamanho;
+    if (copo.frutas.length) desc += ' · ' + copo.frutas.join(', ');
+    if (copo.acomp.length) desc += ' · ' + copo.acomp.join(', ');
+    $('builder-desc').textContent = desc;
+    var precoEl = $('builder-preco');
+    precoEl.innerHTML = '';
+    if (promo || (primeiraCompra && t.primeira < t.preco)) {
+      precoEl.appendChild(el('s', '', brl(t.preco)));
+    }
+    precoEl.appendChild(document.createTextNode(brl(preco)));
+  }
+
+  /* ----- garrafinhas ----- */
+  function renderGarrafinhas() {
+    var box = $('lista-garrafinhas');
+    box.innerHTML = '';
+    DATA.garrafinhas.forEach(function (g) {
+      var card = el('div', 'card');
+      card.appendChild(el('h3', '', g.sabor));
+      card.appendChild(el('p', 'desc', g.desc));
+      var promo = promoGarrafinha(DATA, new Date());
+      var precoBase = (promo && g.sabor !== 'Napolitano') ? promo.preco : g.preco;
+      var linha = el('div', 'linha');
+      var precoEl = el('span', 'preco');
+      if (promo && g.sabor !== 'Napolitano') precoEl.appendChild(el('s', '', brl(g.preco)));
+      precoEl.appendChild(document.createTextNode(brl(precoBase)));
+      linha.appendChild(precoEl);
+      var check = el('label', 'check-linha');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      check.appendChild(cb);
+      check.appendChild(document.createTextNode('+ Nutella ' + brl(DATA.config.nutellaGarrafinha)));
+      var btn = el('button', 'btn btn-add', 'Adicionar');
+      btn.type = 'button';
+      btn.addEventListener('click', function () {
+        carrinho.push({ tipo: 'garrafinha', sabor: g.sabor, nutella: cb.checked });
+        renderCarrinho();
+        btn.textContent = 'Adicionado ✓';
+        setTimeout(function () { btn.textContent = 'Adicionar'; }, 1200);
+      });
+      linha.appendChild(btn);
+      card.appendChild(linha);
+      card.appendChild(check);
+      box.appendChild(card);
+    });
+  }
+
+  /* ----- especiais ----- */
+  function renderEspeciais() {
+    var box = $('lista-especiais');
+    box.innerHTML = '';
+    DATA.especiais.forEach(function (esp) {
+      var card = el('div', 'card');
+      card.appendChild(el('h3', '', esp.nome));
+      card.appendChild(el('p', 'desc', esp.desc));
+      var tamanhos = Object.keys(esp.precos);
+      var selTam = tamanhos[tamanhos.length - 1];
+      var precoEl = el('div', 'preco', brl(esp.precos[selTam]));
+      var mini = el('div', 'tamanhos-mini');
+      tamanhos.forEach(function (tam) {
+        mini.appendChild(chip(tam, brl(esp.precos[tam]), tam === selTam, function () {
+          selTam = tam;
+          precoEl.textContent = brl(esp.precos[selTam]);
+          Array.prototype.forEach.call(mini.children, function (c, i) {
+            c.classList.toggle('selecionado', tamanhos[i] === selTam);
+          });
+        }));
+      });
+      card.appendChild(mini);
+      card.appendChild(precoEl);
+      var sel = document.createElement('select');
+      var op0 = document.createElement('option');
+      op0.value = '';
+      op0.textContent = 'Item grátis: nenhum';
+      sel.appendChild(op0);
+      DATA.frutas.concat(DATA.acompanhamentos).forEach(function (nome) {
+        var op = document.createElement('option');
+        op.value = nome;
+        op.textContent = 'Item grátis: ' + nome;
+        sel.appendChild(op);
+      });
+      card.appendChild(sel);
+      var btn = el('button', 'btn btn-add', 'Adicionar');
+      btn.type = 'button';
+      btn.style.marginTop = '10px';
+      btn.addEventListener('click', function () {
+        carrinho.push({ tipo: 'especial', nome: esp.nome, tamanho: selTam, gratis: sel.value || null });
+        renderCarrinho();
+        btn.textContent = 'Adicionado ✓';
+        setTimeout(function () { btn.textContent = 'Adicionar'; }, 1200);
+      });
+      card.appendChild(btn);
+      box.appendChild(card);
+    });
+  }
+
+  /* ----- combos ----- */
+  function estadoCombo(i, combo) {
+    if (!comboEstado[i]) {
+      comboEstado[i] = {
+        copos: combo.copos.map(function (tam) {
+          return { tamanho: tam, frutas: [], acomp: [], adicionais: {} };
+        })
+      };
+    }
+    return comboEstado[i];
+  }
+  function renderCombos() {
+    var box = $('lista-combos');
+    box.innerHTML = '';
+    DATA.combos.forEach(function (combo, i) {
+      var estado = estadoCombo(i, combo);
+      var card = el('div', 'card');
+      card.appendChild(el('h3', '', combo.nome + ' — ' + combo.desc));
+      var precoEl = el('div', 'preco');
+      card.appendChild(precoEl);
+      function atualizarPreco() {
+        var item = comboParaCarrinho(i, combo);
+        var preco = precoCombo(DATA, item, new Date());
+        precoEl.innerHTML = '';
+        precoEl.appendChild(el('s', '', brl(combo.de)));
+        precoEl.appendChild(document.createTextNode(' ' + brl(preco)));
+      }
+      combo.copos.forEach(function (tam, j) {
+        var t = tamanhoPorNome(DATA, tam);
+        var copoBox = el('div', 'copo-combo');
+        copoBox.appendChild(el('h4', '', 'Copo ' + (j + 1) + ' — ' + tam));
+        var frutasBox = el('div', 'chips');
+        DATA.frutas.forEach(function (f) {
+          frutasBox.appendChild(chip(f, null, estado.copos[j].frutas.indexOf(f) >= 0, function () {
+            var arr = estado.copos[j].frutas;
+            var k = arr.indexOf(f);
+            if (k >= 0) arr.splice(k, 1); else arr.push(f);
+            renderCombos();
+          }));
+        });
+        copoBox.appendChild(el('div', 'limite', 'Frutas (até ' + t.frutas + ' grátis):'));
+        copoBox.appendChild(frutasBox);
+        var acompBox = el('div', 'chips');
+        DATA.acompanhamentos.forEach(function (a) {
+          acompBox.appendChild(chip(a, null, estado.copos[j].acomp.indexOf(a) >= 0, function () {
+            var arr = estado.copos[j].acomp;
+            var k = arr.indexOf(a);
+            if (k >= 0) arr.splice(k, 1); else arr.push(a);
+            renderCombos();
+          }));
+        });
+        copoBox.appendChild(el('div', 'limite', 'Acompanhamentos (até ' + t.acomp + ' grátis):'));
+        copoBox.appendChild(acompBox);
+        var selAd = document.createElement('select');
+        var op0 = document.createElement('option');
+        op0.value = '';
+        op0.textContent = 'Adicionar adicional pago...';
+        selAd.appendChild(op0);
+        DATA.adicionais.forEach(function (ad) {
+          var op = document.createElement('option');
+          op.value = ad.nome;
+          op.textContent = ad.nome + ' — ' + brl(ad.preco);
+          selAd.appendChild(op);
+        });
+        selAd.addEventListener('change', function () {
+          if (!selAd.value) return;
+          estado.copos[j].adicionais[selAd.value] = (estado.copos[j].adicionais[selAd.value] || 0) + 1;
+          renderCombos();
+        });
+        copoBox.appendChild(selAd);
+        var adics = estado.copos[j].adicionais;
+        Object.keys(adics).forEach(function (nome) {
+          if (adics[nome] > 0) {
+            copoBox.appendChild(el('div', 'limite', nome + ' x' + adics[nome]));
+          }
+        });
+        card.appendChild(copoBox);
+      });
+      var btn = el('button', 'btn btn-add', 'Adicionar combo');
+      btn.type = 'button';
+      btn.style.marginTop = '12px';
+      btn.addEventListener('click', function () {
+        carrinho.push(comboParaCarrinho(i, combo));
+        comboEstado[i] = null;
+        renderCombos();
+        renderCarrinho();
+        btn.textContent = 'Adicionado ✓';
+      });
+      card.appendChild(btn);
+      atualizarPreco();
+      box.appendChild(card);
+    });
+  }
+  function comboParaCarrinho(i, combo) {
+    var estado = estadoCombo(i, combo);
+    return {
+      tipo: 'combo',
+      nome: combo.nome,
+      copos: estado.copos.map(function (c) {
+        var adics = [];
+        Object.keys(c.adicionais).forEach(function (nome) {
+          if (c.adicionais[nome] > 0) adics.push({ nome: nome, qtd: c.adicionais[nome] });
+        });
+        return { tamanho: c.tamanho, frutas: c.frutas.slice(), acomp: c.acomp.slice(), adicionais: adics };
+      })
+    };
+  }
+
+  /* ----- carrinho ----- */
+  function renderCarrinho() {
+    var box = $('itens-carrinho');
+    box.innerHTML = '';
+    if (!carrinho.length) {
+      box.appendChild(el('p', 'carrinho-vazio', 'Seu carrinho está vazio.'));
+    }
+    carrinho.forEach(function (item, i) {
+      var linha = el('div', 'item-carrinho');
+      var texto = el('div');
+      texto.appendChild(el('div', 'nome', descricaoItem(DATA, item)[0]));
+      var det = descricaoItem(DATA, item).slice(1).join('\n');
+      if (det) texto.appendChild(el('div', 'detalhe', det));
+      linha.appendChild(texto);
+      var direita = el('div');
+      direita.appendChild(el('div', 'valor', brl(precoItem(DATA, item, ctx()))));
+      var rm = el('button', 'btn-remover', '×');
+      rm.type = 'button';
+      rm.setAttribute('aria-label', 'Remover item');
+      rm.addEventListener('click', function () {
+        carrinho.splice(i, 1);
+        renderCarrinho();
+      });
+      direita.appendChild(rm);
+      linha.appendChild(direita);
+      box.appendChild(linha);
+    });
+    $('total-carrinho').textContent = brl(totalCarrinho(DATA, carrinho, ctx()));
+    renderTamanhos();
+    atualizarBuilder();
+  }
+
+  /* ----- checkout ----- */
+  function initCheckout() {
+    var radios = document.querySelectorAll('input[name="entrega"]');
+    Array.prototype.forEach.call(radios, function (r) {
+      r.addEventListener('change', function () {
+        $('campo-endereco').hidden = document.querySelector('input[name="entrega"]:checked').value !== 'Tele-entrega';
+      });
+    });
+    $('primeira-compra').addEventListener('change', function (e) {
+      primeiraCompra = e.target.checked;
+      renderCarrinho();
+    });
+    $('btn-add-copo').addEventListener('click', function () {
+      carrinho.push(copoDoBuilder());
+      builder.frutas = [];
+      builder.acomp = [];
+      builder.adicionais = {};
+      renderFrutas(); renderAcomp(); renderAdicionais(); renderCarrinho();
+    });
+    $('btn-enviar').addEventListener('click', function () {
+      var nome = $('nome').value.trim();
+      if (!carrinho.length) { alert('Seu carrinho está vazio. Monte um açaí ou escolha um item do cardápio.'); return; }
+      if (!nome) { alert('Informe seu nome para o pedido.'); $('nome').focus(); return; }
+      var entrega = document.querySelector('input[name="entrega"]:checked').value;
+      var endereco = $('endereco').value.trim();
+      if (entrega === 'Tele-entrega' && !endereco) {
+        alert('Informe o endereço para entrega.');
+        $('endereco').focus();
+        return;
+      }
+      var checkout = { nome: nome, entrega: entrega, endereco: endereco, pagamento: $('pagamento').value };
+      var msg = montarMensagem(DATA, carrinho, checkout, ctx());
+      var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
+      window.open(url, '_blank');
+    });
+  }
+
+  function renderTudo() {
+    renderPromoHoje();
+    renderTamanhos();
+    renderFrutas();
+    renderAcomp();
+    renderAdicionais();
+    atualizarBuilder();
+    renderGarrafinhas();
+    renderEspeciais();
+    renderCombos();
+    renderCarrinho();
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    renderTudo();
+    initCheckout();
+    carregarPlanilha().then(function (ok) {
+      if (ok > 0) {
+        dadosDaPlanilha = true;
+        $('fonte-dados').textContent = 'Cardápio atualizado da planilha da loja.';
+        renderTudo();
+      } else {
+        $('fonte-dados').textContent = '';
+      }
+    }).catch(function () { /* mantém os dados embutidos */ });
+  });
+}
