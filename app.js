@@ -11,16 +11,19 @@ var DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábad
 var HISTORICO_FORM = {
   url: 'https://docs.google.com/forms/d/e/1FAIpQLScnC9-2xPmNw2O-22EvIb6Dk8Oha3QHKNeZehRqvnwG62moLw/formResponse',
   entries: {
-    dataHora: 'entry.2068569838',
-    nome: 'entry.893370061',
-    whatsapp: 'entry.260268765',
-    itens: 'entry.1287189430',
-    total: 'entry.919352930',
-    pagamento: 'entry.586505992',
-    trocoPara: 'entry.1444544679',
-    entrega: 'entry.1075503334',
-    endereco: 'entry.1843646977',
-    origem: 'entry.729634056'
+    // ATENÇÃO: são os IDs internos de cada campo (o 2º número de cada pergunta
+    // no FB_PUBLIC_LOAD_DATA_ do viewform), não os IDs das perguntas.
+    // Os IDs das perguntas (ex.: entry.2068569838) gravam respostas em branco.
+    dataHora: 'entry.1855202316',
+    nome: 'entry.1878003499',
+    whatsapp: 'entry.242640558',
+    itens: 'entry.1457050724',
+    total: 'entry.1607928963',
+    pagamento: 'entry.1649578172',
+    trocoPara: 'entry.2033113545',
+    entrega: 'entry.1266144591',
+    endereco: 'entry.765211276',
+    origem: 'entry.1112270347'
   }
 };
 
