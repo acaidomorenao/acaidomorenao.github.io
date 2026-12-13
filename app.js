@@ -1035,6 +1035,12 @@ if (typeof document !== 'undefined') {
       var salvo = localStorage.getItem('acaidomorenao-endereco');
       if (salvo) enderecoInput.value = salvo;
     } catch (e) {}
+    /* preenche o último nome digitado, salvo no navegador */
+    var nomeInput = $('nome');
+    try {
+      var nomeSalvo = localStorage.getItem('acaidomorenao-nome');
+      if (nomeSalvo) nomeInput.value = nomeSalvo;
+    } catch (e) {}
     /* preenche o último WhatsApp digitado, salvo no navegador */
     var whatsInput = $('whatsapp');
     try {
@@ -1068,6 +1074,8 @@ if (typeof document !== 'undefined') {
       var whatsapp = whatsInput.value.trim();
       var digitos = whatsapp.replace(/\D/g, '');
       if (digitos.length < 10 || digitos.length > 11) { alert('Informe seu WhatsApp com DDD, ex.: (67) 99999-9999.'); whatsInput.focus(); return; }
+      /* guarda nome e WhatsApp no navegador, para já virem preenchidos no próximo pedido */
+      try { localStorage.setItem('acaidomorenao-nome', nome); } catch (e) {}
       try { localStorage.setItem('acaidomorenao-whatsapp', whatsapp); } catch (e) {}
       var entrega = document.querySelector('input[name="entrega"]:checked').value;
       var mesmoEndereco = mesmoCb.checked;
@@ -1096,6 +1104,11 @@ if (typeof document !== 'undefined') {
       var msg = montarMensagem(DATA, carrinho, checkout, ctx());
       var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
       window.open(url, '_blank');
+      /* Pedido enviado = pedido finalizado: zera o carrinho para o próximo
+         pedido não trazer os itens do anterior. O nome e o WhatsApp ficam
+         salvos no navegador e já vêm preenchidos da próxima vez. */
+      carrinho.length = 0;
+      renderCarrinho();
     });
   }
 
