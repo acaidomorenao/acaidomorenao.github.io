@@ -213,6 +213,36 @@ function precoEspecial(data, esp) {
   return 0;
 }
 /* combo: {nome, copos:[{tamanho, frutas[], acomp[], adicionais:[{nome,qtd}]}]} */
+/* Extras pagos de um copo de combo: frutas/acompanhamentos além da cota
+   (R$ 2,00 cada) + adicionais. Sem acréscimo de marmita, como em precoCombo. */
+function extrasCopoCombo(data, copo) {
+  var t = tamanhoPorNome(data, copo.tamanho);
+  if (!t) return 0;
+  var total = Math.max(0, copo.frutas.length - t.frutas) * data.extraFruta
+    + Math.max(0, copo.acomp.length - t.acomp) * data.extraAcomp;
+  copo.adicionais.forEach(function (a) {
+    var ad = adicionalPorNome(data, a.nome);
+    if (!ad) return;
+    total += ad.preco * a.qtd;
+  });
+  return Math.round(total * 100) / 100;
+}
+/* Preço de um copo dentro do combo: a parte proporcional do preço do combo
+   + os extras pagos daquele copo. Os centavos que sobram na divisão vão para
+   os primeiros copos, para a soma dos copos fechar exata com o total. */
+function precoCopoCombo(data, combo, copo, indice) {
+  var base = null;
+  for (var i = 0; i < data.combos.length; i++) {
+    if (data.combos[i].nome === combo.nome) base = data.combos[i];
+  }
+  if (!base) return extrasCopoCombo(data, copo);
+  var n = combo.copos.length;
+  var totalCentavos = Math.round(base.por * 100);
+  var parte = Math.floor(totalCentavos / n);
+  var resto = totalCentavos - parte * n;
+  var parteCentavos = parte + (indice < resto ? 1 : 0);
+  return Math.round(parteCentavos + Math.round(extrasCopoCombo(data, copo) * 100)) / 100;
+}
 function precoCombo(data, combo, dataRef) {
   var base = null;
   for (var i = 0; i < data.combos.length; i++) {
@@ -221,15 +251,7 @@ function precoCombo(data, combo, dataRef) {
   if (!base) return 0;
   var total = base.por;
   combo.copos.forEach(function (copo) {
-    var t = tamanhoPorNome(data, copo.tamanho);
-    if (!t) return;
-    total += Math.max(0, copo.frutas.length - t.frutas) * data.extraFruta
-      + Math.max(0, copo.acomp.length - t.acomp) * data.extraAcomp;
-    copo.adicionais.forEach(function (a) {
-      var ad = adicionalPorNome(data, a.nome);
-      if (!ad) return;
-      total += ad.preco * a.qtd;
-    });
+    total += extrasCopoCombo(data, copo);
   });
   return Math.round(total * 100) / 100;
 }
@@ -275,6 +297,7 @@ function descricaoItem(data, item) {
       var partes = ['Copo ' + (i + 1) + ' (' + copo.tamanho + ')'];
       if (copo.frutas.length) partes.push('frutas: ' + copo.frutas.join(', '));
       if (copo.acomp.length) partes.push('acomp: ' + copo.acomp.join(', '));
+      partes.push(brl(precoCopoCombo(data, item, copo, i)));
       linhas.push(partes.join(' — '));
       linhas = linhas.concat(linhasAdicionais(data, copo.adicionais, copo.tamanho));
     });
@@ -302,22 +325,25 @@ function montarMensagem(data, carrinho, checkout, ctx) {
   if (checkout.whatsapp) linhas.push('📱 WhatsApp: ' + checkout.whatsapp);
   carrinho.forEach(function (item, i) {
     var n = i + 1;
+    /* Cada item é um pedido, numerado e em negrito para bater o olho. */
+    linhas.push('');
+    linhas.push('*Pedido ' + n + '*');
     if (item.tipo === 'copo') {
-      linhas.push('🥤 Copo ' + n + ': ' + item.tamanho);
+      linhas.push('🥤 Copo: ' + item.tamanho + ' — ' + brl(precoItem(data, item, ctx)));
       if (item.frutas.length) linhas.push('🍌 Frutas: ' + item.frutas.join(', '));
       if (item.acomp.length) linhas.push('🥣 Acompanhamentos: ' + item.acomp.join(', '));
       var ad = textoAdicionais(data, item.adicionais, item.tamanho, false);
       if (ad) linhas.push('✨ Adicionais: ' + ad);
     } else if (item.tipo === 'garrafinha') {
-      linhas.push('🧋 Garrafinha ' + n + ': ' + item.sabor + ' 300 ml');
+      linhas.push('🧋 Garrafinha: ' + item.sabor + ' 300 ml' + (item.nutella ? ' + Nutella' : '') + ' — ' + brl(precoItem(data, item, ctx)));
       if (item.nutella) linhas.push('✨ Nutella - ' + brl(data.config.nutellaGarrafinha));
     } else if (item.tipo === 'especial') {
-      linhas.push('🥤 Especial ' + n + ': ' + item.nome + ' ' + item.tamanho);
+      linhas.push('🥤 Especial: ' + item.nome + ' ' + item.tamanho + ' — ' + brl(precoItem(data, item, ctx)));
       if (item.gratis) linhas.push('🎁 Item grátis: ' + item.gratis);
     } else if (item.tipo === 'combo') {
-      linhas.push('🎁 Combo ' + n + ': ' + item.nome);
+      linhas.push('🎁 Combo: ' + item.nome + ' — ' + brl(precoCombo(data, item, ctx.dataRef)));
       item.copos.forEach(function (copo, j) {
-        linhas.push('🥤 Copo ' + (j + 1) + ': ' + copo.tamanho);
+        linhas.push('🥤 Copo ' + (j + 1) + ': ' + copo.tamanho + ' — ' + brl(precoCopoCombo(data, item, copo, j)));
         if (copo.frutas.length) linhas.push('🍌 Frutas: ' + copo.frutas.join(', '));
         if (copo.acomp.length) linhas.push('🥣 Acompanhamentos: ' + copo.acomp.join(', '));
         var adc = textoAdicionais(data, copo.adicionais, copo.tamanho, true);
@@ -797,11 +823,14 @@ if (typeof document !== 'undefined') {
         precoEl.appendChild(el('s', '', brl(combo.de)));
         precoEl.appendChild(document.createTextNode(' ' + brl(preco)));
       }
+      var itemMontado = comboParaCarrinho(i, combo);
       combo.copos.forEach(function (tam, j) {
         /* tamanho desconhecido nunca pode quebrar a seção: usa o primeiro tamanho */
         var t = tamanhoPorNome(DATA, tam) || DATA.tamanhos[0];
         var copoBox = el('div', 'copo-combo');
         copoBox.appendChild(el('h4', '', 'Copo ' + (j + 1) + ' — ' + tam));
+        /* preço deste copo: parte proporcional do combo + extras pagos dele */
+        copoBox.appendChild(el('div', 'preco', brl(precoCopoCombo(DATA, itemMontado, itemMontado.copos[j], j))));
         var frutasBox = el('div', 'chips');
         DATA.frutas.forEach(function (f) {
           frutasBox.appendChild(chip(f, null, estado.copos[j].frutas.indexOf(f) >= 0, function () {
