@@ -90,8 +90,13 @@ var FALLBACK = {
     { dia: 'Sábado', produto: 'Marmita 1 L', preco: 38.99, obs: '' },
     { dia: 'Sábado', produto: 'Marmita 770 ml', preco: 30.99, obs: '' }
   ],
-  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5, pixChave: '66.840.972/0001-00', pixRazaoSocial: 'Marco Antônio Silva de Freitas' }
+  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5, pixChave: '66.840.972/0001-00', pixRazaoSocial: 'Marco Antônio Silva de Freitas', lojaFechada: false, lojaFechadaMensagem: '' }
 };
+
+/* Colher: a caixinha já vem marcada. Esquecer a colher estraga o pedido de
+   quem pediu copo/marmita/especial/combo; mandar uma a mais custa centavos.
+   Quem vai comer em casa desmarca. Para inverter o padrão, troque para false. */
+var COLHER_MARCADA_POR_PADRAO = true;
 
 /* ---------- utilidades ---------- */
 function brl(v) {
@@ -143,10 +148,53 @@ function adicionalPorNome(data, nome) {
   return null;
 }
 
+/* Aceita "sim" (e variações) como verdadeiro nas colunas/chaves da planilha:
+   sim, s, true, 1, x, pausado, fechada, fechado. Qualquer outra coisa
+   (vazio, "não", "nao") é falso. */
+function valorSim(v) {
+  if (v === true) return true;
+  var s = String(v == null ? '' : v).trim().toLowerCase();
+  return ['sim', 's', 'true', '1', 'x', 'pausado', 'fechada', 'fechado'].indexOf(s) >= 0;
+}
+function valorPausado(v) { return valorSim(v); }
+
+/* Precisa de colher quem pede algo que se come de colher: copo do montador
+   (inclui marmita, que é um tamanho do montador), copo especial e combo.
+   Só garrafinha = não precisa (bebe no gargalo), então nem pergunta. */
+function carrinhoPrecisaColher(carrinho) {
+  return (carrinho || []).some(function (item) {
+    return item.tipo === 'copo' || item.tipo === 'combo' || item.tipo === 'especial';
+  });
+}
+
+/* Loja fechada fora do previsto: chave loja_fechada da aba Config.
+   Sem a chave na planilha, lojaFechada fica false e o site funciona igual. */
+function lojaEstaFechada(data) {
+  return !!(data && data.config && data.config.lojaFechada);
+}
+function mensagemLojaFechada(data) {
+  var m = data && data.config && data.config.lojaFechadaMensagem;
+  m = m ? String(m).trim() : '';
+  return m || 'Hoje a loja está fechada fora do previsto. Voltamos em breve! Obrigado pela compreensão.';
+}
+
 /* ---------- promoções ---------- */
 function promosDoDia(data, dataRef) {
   var dia = diaDaSemana(dataRef);
-  return data.promocoes.filter(function (p) { return p.dia === dia; });
+  return data.promocoes.filter(function (p) { return p.dia === dia && promoDisponivel(data, p); });
+}
+/* Promoção de item pausado some junto com o item: não anuncia preço de
+   produto indisponível. "Garrafinhas" só some se não sobrar nenhuma
+   garrafinha além da Napolitano (que já é fora da promo). Produto que o
+   site não reconhece continua aparecendo, para não esconder promo nova. */
+function promoDisponivel(data, p) {
+  if (p.produto === 'Garrafinhas') {
+    return data.garrafinhas.some(function (g) { return g.sabor !== 'Napolitano'; });
+  }
+  if (/^(Copo|Marmita) /.test(p.produto)) {
+    return !!tamanhoPorNome(data, tamanhoDaPromo(p.produto));
+  }
+  return true;
 }
 function promoDoProduto(data, produto, dataRef) {
   var lista = promosDoDia(data, dataRef);
@@ -356,6 +404,9 @@ function montarMensagem(data, carrinho, checkout, ctx) {
       });
     }
   });
+  if (carrinhoPrecisaColher(carrinho)) {
+    linhas.push('🥄 Colher: ' + (checkout.colher === false ? 'não' : 'sim'));
+  }
   linhas.push('🛵 Retirada/entrega: ' + (checkout.entrega === 'Tele-entrega' ? 'Tele-entrega' : 'Retirada no balcão'));
   if (checkout.entrega === 'Tele-entrega') {
     if (checkout.mesmoEndereco) linhas.push('📍 Endereço: mesmo endereço de sempre');
@@ -441,8 +492,13 @@ function converterAba(tab, dados) {
   var linhas = dados.linhas.filter(function (l) { return l[0] !== null && l[0] !== ''; });
   if (!linhas.length) return null;
   var r = dados.rotulos;
+  /* Coluna "Pausado" (última coluna da aba): "sim" tira o item do cardápio.
+     Se a coluna ainda não existe na planilha, indice devolve -1 e nenhuma
+     linha é filtrada — o site continua igual ao de hoje. */
+  var idxPausado = indice(r, 'Pausado');
+  function ativa(l) { return idxPausado < 0 || !valorPausado(l[idxPausado]); }
   if (tab === 'Tamanhos') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       return {
         nome: String(l[0]),
         preco: num(l[indice(r, 'Preço (R$)')], 0),
@@ -453,23 +509,24 @@ function converterAba(tab, dados) {
     });
   }
   if (tab === 'Frutas') {
-    return { nomes: linhas.map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
+    /* o preço do extra mora na 1ª linha; lê antes de filtrar os pausados */
+    return { nomes: linhas.filter(ativa).map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
   }
   if (tab === 'Acompanhamentos') {
-    return { nomes: linhas.map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
+    return { nomes: linhas.filter(ativa).map(function (l) { return String(l[0]); }), extra: num(linhas[0][1], 2) };
   }
   if (tab === 'Adicionais') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       return { nome: String(l[0]), detalhe: l[1] ? String(l[1]) : '', preco: num(l[2], 0) };
     });
   }
   if (tab === 'Garrafinhas') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       return { sabor: String(l[0]), desc: l[1] ? String(l[1]) : '', preco: num(l[2], 0) };
     });
   }
   if (tab === 'Especiais') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       var precos = {};
       var p330 = l[indice(r, 'Preço 330')];
       var p440 = l[indice(r, 'Preço 440')];
@@ -481,7 +538,7 @@ function converterAba(tab, dados) {
     });
   }
   if (tab === 'Combos') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       return {
         nome: String(l[0]),
         de: num(l[indice(r, 'De')], 0),
@@ -492,7 +549,7 @@ function converterAba(tab, dados) {
     });
   }
   if (tab === 'Promocoes') {
-    return linhas.map(function (l) {
+    return linhas.filter(ativa).map(function (l) {
       return {
         dia: String(l[0]),
         produto: String(l[1]),
@@ -522,8 +579,25 @@ function aplicarPlanilha(dados, resultados) {
       if (tab === 'Acompanhamentos') { dados.acompanhamentos = conv.nomes; dados.extraAcomp = conv.extra; }
       if (tab === 'Adicionais') dados.adicionais = conv;
       if (tab === 'Garrafinhas') dados.garrafinhas = conv;
-      if (tab === 'Especiais') dados.especiais = conv;
-      if (tab === 'Combos') dados.combos = conv;
+      if (tab === 'Especiais') {
+        /* tamanho pausado sai das opções do especial; especial sem nenhum
+           tamanho ativo some inteiro */
+        dados.especiais = conv.map(function (esp) {
+          var precos = {};
+          Object.keys(esp.precos).forEach(function (tam) {
+            if (tamanhoPorNome(dados, tam)) precos[tam] = esp.precos[tam];
+          });
+          return { nome: esp.nome, desc: esp.desc, precos: precos };
+        }).filter(function (esp) { return Object.keys(esp.precos).length > 0; });
+      }
+      if (tab === 'Combos') {
+        /* combo que usa um tamanho pausado some inteiro (não dá para montar) */
+        dados.combos = conv.filter(function (combo) {
+          return combo.copos.length > 0 && combo.copos.every(function (tam) {
+            return !!tamanhoPorNome(dados, tam);
+          });
+        });
+      }
       if (tab === 'Promocoes') dados.promocoes = conv;
       if (tab === 'Config') {
         if (conv.whatsapp) dados.config.whatsapp = String(conv.whatsapp);
@@ -532,6 +606,8 @@ function aplicarPlanilha(dados, resultados) {
         if (conv.nutella_garrafinha !== undefined) dados.config.nutellaGarrafinha = num(conv.nutella_garrafinha, 5);
         if (conv.pix_chave) dados.config.pixChave = String(conv.pix_chave);
         if (conv.pix_razao_social) dados.config.pixRazaoSocial = String(conv.pix_razao_social);
+        if (conv.loja_fechada !== undefined) dados.config.lojaFechada = valorSim(conv.loja_fechada);
+        if (conv.loja_fechada_mensagem !== undefined) dados.config.lojaFechadaMensagem = conv.loja_fechada_mensagem ? String(conv.loja_fechada_mensagem) : '';
       }
       ok++;
     } catch (e) { /* mantém o fallback desta aba */ }
@@ -565,7 +641,11 @@ if (typeof module !== 'undefined' && module.exports) {
     normalizarTamanhoTexto: normalizarTamanhoTexto, tamanhoPorNome: tamanhoPorNome,
     textoAdicionais: textoAdicionais, num: num, resumoItens: resumoItens,
     formatarDataHora: formatarDataHora, registrarPedido: registrarPedido,
-    HISTORICO_FORM: HISTORICO_FORM
+    HISTORICO_FORM: HISTORICO_FORM,
+    valorSim: valorSim, valorPausado: valorPausado,
+    carrinhoPrecisaColher: carrinhoPrecisaColher,
+    lojaEstaFechada: lojaEstaFechada, mensagemLojaFechada: mensagemLojaFechada,
+    promoDisponivel: promoDisponivel, COLHER_MARCADA_POR_PADRAO: COLHER_MARCADA_POR_PADRAO
   };
 }
 
@@ -595,10 +675,45 @@ if (typeof document !== 'undefined') {
   }
 
   /* ----- promo do dia ----- */
+  /* Aviso de loja fechada fora do previsto (Config: loja_fechada = sim):
+     aparece em destaque no topo e bloqueia finalizar/enviar o pedido.
+     O cardápio continua visível para o cliente olhar. */
+  function atualizarLojaFechada() {
+    var fechada = lojaEstaFechada(DATA);
+    var aviso = $('aviso-fechado-imprevisto');
+    if (aviso) {
+      aviso.hidden = !fechada;
+      if (fechada) aviso.textContent = '⚠️ ' + mensagemLojaFechada(DATA);
+    }
+    var btnFin = $('btn-finalizar');
+    if (btnFin) {
+      btnFin.disabled = fechada;
+      btnFin.textContent = fechada ? 'Loja fechada no momento' : 'Finalizar pedido';
+    }
+    var btnEnviar = $('btn-enviar');
+    if (btnEnviar) {
+      btnEnviar.disabled = fechada;
+      btnEnviar.textContent = fechada ? 'Loja fechada no momento' : 'Enviar pedido no WhatsApp';
+    }
+    if (fechada) $('checkout').hidden = true;
+    return fechada;
+  }
+  /* Caixinha da colher: só aparece se o carrinho tiver copo/marmita,
+     especial ou combo. Só garrafinha, nem pergunta. */
+  function atualizarColherBox() {
+    var box = $('colher-box');
+    if (box) box.hidden = !carrinhoPrecisaColher(carrinho);
+  }
+
   function renderPromoHoje() {
     var hoje = new Date();
     var box = $('promo-hoje');
     var fechado = $('aviso-fechado');
+    if (atualizarLojaFechada()) {
+      box.hidden = true;
+      fechado.hidden = true;
+      return;
+    }
     if (hoje.getDay() === 0) {
       fechado.hidden = false;
       box.hidden = true;
@@ -636,6 +751,7 @@ if (typeof document !== 'undefined') {
   }
   function renderFrutas() {
     var t = tamanhoAtual();
+    if (!t) { $('limite-frutas').textContent = ''; $('frutas').innerHTML = ''; return; }
     $('limite-frutas').textContent = 'escolha até ' + t.frutas + ' grátis';
     var box = $('frutas');
     box.innerHTML = '';
@@ -650,6 +766,7 @@ if (typeof document !== 'undefined') {
   }
   function renderAcomp() {
     var t = tamanhoAtual();
+    if (!t) { $('limite-acomp').textContent = ''; $('acomp').innerHTML = ''; return; }
     $('limite-acomp').textContent = 'escolha até ' + t.acomp + ' grátis';
     var box = $('acomp');
     box.innerHTML = '';
@@ -703,6 +820,7 @@ if (typeof document !== 'undefined') {
     var copo = copoDoBuilder();
     var preco = precoCopo(DATA, copo, primeiraCompra, new Date());
     var t = tamanhoAtual();
+    if (!t) { $('builder-desc').textContent = 'Copos indisponíveis no momento.'; $('builder-preco').textContent = ''; return; }
     var promo = promoCopo(DATA, copo.tamanho, new Date());
     var desc = 'Copo ' + copo.tamanho;
     if (copo.frutas.length) desc += ' · ' + copo.frutas.join(', ');
@@ -919,7 +1037,9 @@ if (typeof document !== 'undefined') {
     var hoje = new Date();
     var boxDia = $('promos-dia');
     boxDia.innerHTML = '';
-    if (hoje.getDay() === 0) {
+    if (lojaEstaFechada(DATA)) {
+      boxDia.appendChild(el('p', '', mensagemLojaFechada(DATA)));
+    } else if (hoje.getDay() === 0) {
       boxDia.appendChild(el('p', '', 'Hoje a loja está fechada. Voltamos segunda às 11h!'));
     } else {
       var promos = promosDoDia(DATA, hoje);
@@ -936,7 +1056,7 @@ if (typeof document !== 'undefined') {
     var tab = $('tabela-semana');
     tab.innerHTML = '';
     ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].forEach(function (dia) {
-      var lista = DATA.promocoes.filter(function (p) { return p.dia === dia; });
+      var lista = DATA.promocoes.filter(function (p) { return p.dia === dia && promoDisponivel(DATA, p); });
       if (!lista.length) return;
       var linha = el('div', 'promo-dia');
       linha.appendChild(el('strong', '', dia + ': '));
@@ -1034,6 +1154,8 @@ if (typeof document !== 'undefined') {
     var btnFin = $('btn-finalizar');
     if (btnFin) btnFin.hidden = !carrinho.length;
     if (!carrinho.length) $('checkout').hidden = true;
+    atualizarColherBox();
+    atualizarLojaFechada();
     renderTamanhos();
     atualizarBuilder();
   }
@@ -1050,10 +1172,15 @@ if (typeof document !== 'undefined') {
        antigo continua funcionando em vez de travar sem o botão. */
     var btnFin = $('btn-finalizar');
     if (btnFin) btnFin.addEventListener('click', function () {
+      if (lojaEstaFechada(DATA)) { alert(mensagemLojaFechada(DATA)); return; }
       if (!carrinho.length) return;
+      atualizarColherBox();
       $('checkout').hidden = false;
       $('checkout').scrollIntoView({ behavior: 'smooth' });
     });
+    var colherCb = $('precisa-colher');
+    if (colherCb) colherCb.checked = COLHER_MARCADA_POR_PADRAO;
+    atualizarColherBox();
     $('pagamento').addEventListener('change', atualizarPixBox);
     $('pagamento').addEventListener('change', atualizarTrocoBox);
     $('btn-copiar-pix').addEventListener('click', copiarPix);
@@ -1095,6 +1222,7 @@ if (typeof document !== 'undefined') {
       renderCarrinho();
     });
     $('btn-add-copo').addEventListener('click', function () {
+      if (!tamanhoAtual()) { alert('Copos indisponíveis no momento.'); return; }
       carrinho.push(copoDoBuilder());
       builder.frutas = [];
       builder.acomp = [];
@@ -1102,6 +1230,7 @@ if (typeof document !== 'undefined') {
       renderFrutas(); renderAcomp(); renderAdicionais(); renderCarrinho();
     });
     $('btn-enviar').addEventListener('click', function () {
+      if (lojaEstaFechada(DATA)) { alert(mensagemLojaFechada(DATA)); return; }
       var nome = $('nome').value.trim();
       if (!carrinho.length) { alert('Seu carrinho está vazio. Monte um açaí ou escolha um item do cardápio.'); return; }
       if (!nome) { alert('Informe seu nome para o pedido.'); $('nome').focus(); return; }
@@ -1133,7 +1262,8 @@ if (typeof document !== 'undefined') {
           if (trocoPara < total) { alert('O valor do troco precisa ser maior que o total do pedido (' + brl(total) + ').'); $('troco-valor').focus(); return; }
         }
       }
-      var checkout = { nome: nome, whatsapp: whatsapp, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: pagamento, trocoPara: trocoPara };
+      var colherEl = $('precisa-colher');
+      var checkout = { nome: nome, whatsapp: whatsapp, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: pagamento, trocoPara: trocoPara, colher: colherEl ? colherEl.checked : COLHER_MARCADA_POR_PADRAO };
       registrarPedido(DATA, carrinho, checkout, ctx());
       var msg = montarMensagem(DATA, carrinho, checkout, ctx());
       var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
@@ -1146,7 +1276,23 @@ if (typeof document !== 'undefined') {
     });
   }
 
+  /* Depois que a planilha carrega, o tamanho/seleções escolhidos nos dados
+     embutidos podem ter sido pausados: volta para um tamanho ativo e limpa
+     seleções de itens que sumiram, para nada quebrar nem ir item em falta. */
+  function prepararSelecoes() {
+    if (DATA.tamanhos.length && !tamanhoPorNome(DATA, builder.tamanho)) {
+      builder.tamanho = (tamanhoPorNome(DATA, '440 ml') || DATA.tamanhos[0]).nome;
+    }
+    builder.frutas = builder.frutas.filter(function (f) { return DATA.frutas.indexOf(f) >= 0; });
+    builder.acomp = builder.acomp.filter(function (a) { return DATA.acompanhamentos.indexOf(a) >= 0; });
+    Object.keys(builder.adicionais).forEach(function (nome) {
+      if (!adicionalPorNome(DATA, nome)) delete builder.adicionais[nome];
+    });
+    comboEstado = {};
+  }
+
   function renderTudo() {
+    prepararSelecoes();
     renderPromoHoje();
     renderTamanhos();
     renderFrutas();

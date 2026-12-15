@@ -16,6 +16,7 @@
   <h1>Açaí do Morenão</h1>
   <p class="slogan">O açaí mais cremoso de Campo Grande!</p>
   <p class="sub">Delivery e retirada no Morenão &bull; Peça pelo WhatsApp</p>
+  <div id="aviso-fechado-imprevisto" class="aviso-fechado-imprevisto" hidden></div>
   <div id="promo-hoje" class="promo-hoje" hidden></div>
   <div id="aviso-fechado" class="aviso-fechado" hidden>Hoje a loja está fechada (domingo). Voltamos segunda às 11h!</div>
   <p id="fonte-dados" class="fonte-dados"></p>
@@ -143,6 +144,12 @@
           <input type="text" id="troco-valor" placeholder="Ex.: 100,00" inputmode="decimal">
         </label>
       </div>
+    </div>
+    <div id="colher-box" class="colher-box" hidden>
+      <label class="check-colher">
+        <input type="checkbox" id="precisa-colher" checked>
+        🥄 Precisa de colher?
+      </label>
     </div>
     <button id="btn-enviar" class="btn btn-whats">Enviar pedido no WhatsApp</button>
     <p class="obs">O pedido chega como mensagem no WhatsApp da loja. A taxa de entrega é combinada conforme a região.</p>

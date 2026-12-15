@@ -338,3 +338,31 @@ footer strong { color: var(--dourado); }
   .cards { grid-template-columns: 1fr 1fr; }
   #lista-combos { grid-template-columns: 1fr; }
 }
+
+/* ---------- loja fechada fora do previsto (Config: loja_fechada) ---------- */
+.aviso-fechado-imprevisto {
+  margin: 16px auto 0;
+  max-width: 560px;
+  background: #8E1414;
+  color: var(--branco);
+  border: 2px solid var(--dourado);
+  border-radius: 12px;
+  padding: 14px;
+  font-weight: 800;
+  font-size: 17px;
+  text-align: center;
+}
+
+/* ---------- caixinha da colher no fechamento ---------- */
+.colher-box {
+  background: var(--roxo-card2);
+  border: 1px solid var(--dourado);
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-top: 14px;
+}
+.check-colher {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 0; font-weight: 800; font-size: 16px; cursor: pointer;
+}
+.check-colher input { width: 22px; height: 22px; accent-color: var(--dourado); }
