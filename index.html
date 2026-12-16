@@ -111,14 +111,14 @@
       <input type="tel" id="whatsapp" placeholder="Ex.: (67) 99999-9999" autocomplete="tel">
     </label>
     <div class="radio-grupo">
-      <label><input type="radio" name="entrega" value="Retirada" checked> Retirada no balcão</label>
+      <label><input type="radio" name="entrega" value="Retirada"> Retirada no balcão</label>
       <label><input type="radio" name="entrega" value="Tele-entrega"> Tele-entrega</label>
     </div>
     <div id="campo-endereco" hidden>
       <label>Endereço para entrega
         <input type="text" id="endereco" placeholder="Rua, número, bairro, ponto de referência" autocomplete="street-address">
       </label>
-      <label class="check-mesmo-endereco"><input type="checkbox" id="mesmo-endereco"> Entrega no mesmo endereço de sempre</label>
+      <label class="check-mesmo-endereco" id="mesmo-endereco-box"><input type="checkbox" id="mesmo-endereco"> Entrega no mesmo endereço de sempre</label>
       <div id="aviso-entrega" class="aviso-entrega" hidden></div>
     </div>
     <label>Forma de pagamento

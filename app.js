@@ -1298,6 +1298,7 @@ if (typeof document !== 'undefined') {
       if (lojaEstaFechada(DATA)) { alert(mensagemLojaFechada(DATA)); return; }
       if (!carrinho.length) return;
       atualizarColherBox();
+      atualizarMesmoEnderecoBox();
       $('checkout').hidden = false;
       $('checkout').scrollIntoView({ behavior: 'smooth' });
     });
@@ -1313,12 +1314,36 @@ if (typeof document !== 'undefined') {
       r.addEventListener('change', atualizarCampoTroco);
     });
     var mesmoCb = $('mesmo-endereco');
+    var mesmoBox = $('mesmo-endereco-box');
     var enderecoInput = $('endereco');
     /* preenche o último endereço digitado, salvo no navegador */
     try {
       var salvo = localStorage.getItem('acaidomorenao-endereco');
       if (salvo) enderecoInput.value = salvo;
     } catch (e) {}
+    /* "mesmo endereço de sempre" só faz sentido para quem já tem endereço
+       salvo neste aparelho. Sem endereço salvo, a caixinha some e fica
+       desabilitada/desmarcada, para não dispensar o campo de endereço nem
+       gerar pedido "mesmo endereço" sem a loja saber qual é. */
+    function temEnderecoSalvo() {
+      try {
+        var s = localStorage.getItem('acaidomorenao-endereco');
+        return !!(s && String(s).trim());
+      } catch (e) { return false; }
+    }
+    function atualizarMesmoEnderecoBox() {
+      var tem = temEnderecoSalvo();
+      if (mesmoBox) mesmoBox.hidden = !tem;
+      if (!tem) {
+        mesmoCb.checked = false;
+        mesmoCb.disabled = true;
+        enderecoInput.disabled = false;
+      } else {
+        mesmoCb.disabled = false;
+      }
+      return tem;
+    }
+    atualizarMesmoEnderecoBox();
     /* preenche o último nome digitado, salvo no navegador */
     var nomeInput = $('nome');
     try {
@@ -1404,6 +1429,9 @@ if (typeof document !== 'undefined') {
     enderecoInput.addEventListener('input', agendarVerificacao);
     enderecoInput.addEventListener('blur', verificarDistancia);
     mesmoCb.addEventListener('change', function () {
+      /* defesa extra: sem endereço salvo, a caixinha não vale mesmo se
+         aparecer por algum cache antigo */
+      if (!atualizarMesmoEnderecoBox()) return;
       enderecoInput.disabled = mesmoCb.checked;
       /* "mesmo endereço de sempre": verifica o endereço salvo que está no campo */
       verificarDistancia();
@@ -1411,7 +1439,8 @@ if (typeof document !== 'undefined') {
     var radios = document.querySelectorAll('input[name="entrega"]');
     Array.prototype.forEach.call(radios, function (r) {
       r.addEventListener('change', function () {
-        $('campo-endereco').hidden = document.querySelector('input[name="entrega"]:checked').value !== 'Tele-entrega';
+        var escolhido = document.querySelector('input[name="entrega"]:checked');
+        $('campo-endereco').hidden = !escolhido || escolhido.value !== 'Tele-entrega';
         verificarDistancia();
       });
     });
@@ -1440,11 +1469,21 @@ if (typeof document !== 'undefined') {
       var whatsapp = whatsInput.value.trim();
       var digitos = whatsapp.replace(/\D/g, '');
       if (digitos.length < 10 || digitos.length > 11) { alert('Informe seu WhatsApp com DDD, ex.: (67) 99999-9999.'); whatsInput.focus(); return; }
+      /* nenhuma opção vem pré-selecionada: o cliente precisa escolher
+         retirada ou tele-entrega, para o pedido não sair como retirada
+         sem ele perceber (caso Luana, 16/12/2026) */
+      var entregaEscolhida = document.querySelector('input[name="entrega"]:checked');
+      if (!entregaEscolhida) {
+        alert('Escolha retirada ou tele-entrega.');
+        if (radios && radios[0] && radios[0].focus) radios[0].focus();
+        return;
+      }
       /* guarda nome e WhatsApp no navegador, para já virem preenchidos no próximo pedido */
       try { localStorage.setItem('acaidomorenao-nome', nome); } catch (e) {}
       try { localStorage.setItem('acaidomorenao-whatsapp', whatsapp); } catch (e) {}
-      var entrega = document.querySelector('input[name="entrega"]:checked').value;
-      var mesmoEndereco = mesmoCb.checked;
+      var entrega = entregaEscolhida.value;
+      /* "mesmo endereço de sempre" só vale com endereço salvo neste aparelho */
+      var mesmoEndereco = mesmoCb.checked && atualizarMesmoEnderecoBox();
       var endereco = enderecoInput.value.trim();
       if (entrega === 'Tele-entrega' && !mesmoEndereco && !endereco) {
         alert('Informe o endereço para entrega.');
