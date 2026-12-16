@@ -167,6 +167,23 @@ function carrinhoPrecisaColher(carrinho) {
   });
 }
 
+/* O desconto de 20% é da PRIMEIRA compra pelo WhatsApp (quem migra do
+   iFood tem direito; quem já comprou pelo WhatsApp/site, não). O site
+   reconhece quem já comprou pelo site NESTE aparelho pelo histórico salvo
+   no navegador: a marca explícita gravada ao enviar um pedido, ou o
+   WhatsApp salvo (só é gravado quando um pedido é enviado). Nesse caso a
+   caixinha dos 20% nem aparece. Trocar de aparelho ou limpar o navegador
+   apaga o histórico — limite conhecido, aceito. */
+var CHAVE_JA_COMPROU = 'acaidomorenao-ja-comprou';
+function jaComprouPeloSite(storage) {
+  try {
+    if (!storage || typeof storage.getItem !== 'function') return false;
+    if (valorSim(storage.getItem(CHAVE_JA_COMPROU))) return true;
+    var whats = storage.getItem('acaidomorenao-whatsapp');
+    return !!(whats && String(whats).replace(/\D/g, '').length >= 10);
+  } catch (e) { return false; }
+}
+
 /* Loja fechada fora do previsto: chave loja_fechada da aba Config.
    Sem a chave na planilha, lojaFechada fica false e o site funciona igual. */
 function lojaEstaFechada(data) {
@@ -413,7 +430,7 @@ function montarMensagem(data, carrinho, checkout, ctx) {
     else if (checkout.endereco) linhas.push('📍 Endereço: ' + checkout.endereco);
   }
   linhas.push('💰 Total: ' + brl(totalCarrinho(data, carrinho, ctx)));
-  if (ctx.primeiraCompra) linhas.push('(Primeira compra — 20% OFF aplicado nos copos Monte seu Açaí)');
+  if (ctx.primeiraCompra) linhas.push('(Primeira compra pelo WhatsApp — 20% OFF aplicado nos copos Monte seu Açaí)');
   linhas.push('💳 Forma de pagamento: ' + checkout.pagamento);
   if (checkout.pagamento === 'Pix') {
     linhas.push('📱 Pix (CNPJ): ' + data.config.pixChave);
@@ -645,7 +662,8 @@ if (typeof module !== 'undefined' && module.exports) {
     valorSim: valorSim, valorPausado: valorPausado,
     carrinhoPrecisaColher: carrinhoPrecisaColher,
     lojaEstaFechada: lojaEstaFechada, mensagemLojaFechada: mensagemLojaFechada,
-    promoDisponivel: promoDisponivel, COLHER_MARCADA_POR_PADRAO: COLHER_MARCADA_POR_PADRAO
+    promoDisponivel: promoDisponivel, COLHER_MARCADA_POR_PADRAO: COLHER_MARCADA_POR_PADRAO,
+    jaComprouPeloSite: jaComprouPeloSite, CHAVE_JA_COMPROU: CHAVE_JA_COMPROU
   };
 }
 
@@ -697,6 +715,26 @@ if (typeof document !== 'undefined') {
     }
     if (fechada) $('checkout').hidden = true;
     return fechada;
+  }
+
+  /* Quem já comprou pelo site neste aparelho não vê a caixinha dos 20%
+     (o desconto é só da primeira compra pelo WhatsApp) e nenhum desconto
+     de primeira compra é aplicado. Visitante novo vê a caixinha normal,
+     desmarcada. */
+  function atualizarPrimeiraCompraBox() {
+    var jaComprou = false;
+    try { jaComprou = jaComprouPeloSite(localStorage); } catch (e) {}
+    var box = $('primeira-compra-box');
+    var cb = $('primeira-compra');
+    if (jaComprou) {
+      primeiraCompra = false;
+      if (cb) { cb.checked = false; cb.disabled = true; }
+      if (box) box.hidden = true;
+    } else {
+      if (cb) cb.disabled = false;
+      if (box) box.hidden = false;
+    }
+    return jaComprou;
   }
   /* Caixinha da colher: só aparece se o carrinho tiver copo/marmita,
      especial ou combo. Só garrafinha, nem pergunta. */
@@ -1217,7 +1255,11 @@ if (typeof document !== 'undefined') {
         $('campo-endereco').hidden = document.querySelector('input[name="entrega"]:checked').value !== 'Tele-entrega';
       });
     });
+    atualizarPrimeiraCompraBox();
     $('primeira-compra').addEventListener('change', function (e) {
+      /* defesa extra: mesmo se a caixinha aparecer por algum cache antigo,
+         quem já comprou pelo site não ativa o desconto */
+      if (atualizarPrimeiraCompraBox()) { renderCarrinho(); return; }
       primeiraCompra = e.target.checked;
       renderCarrinho();
     });
@@ -1268,6 +1310,10 @@ if (typeof document !== 'undefined') {
       var msg = montarMensagem(DATA, carrinho, checkout, ctx());
       var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
       window.open(url, '_blank');
+      /* marca neste aparelho que já houve compra pelo site: a caixinha dos
+         20% (primeira compra pelo WhatsApp) não aparece nos próximos pedidos */
+      try { localStorage.setItem(CHAVE_JA_COMPROU, 'sim'); } catch (e) {}
+      atualizarPrimeiraCompraBox();
       /* Pedido enviado = pedido finalizado: zera o carrinho para o próximo
          pedido não trazer os itens do anterior. O nome e o WhatsApp ficam
          salvos no navegador e já vêm preenchidos da próxima vez. */
