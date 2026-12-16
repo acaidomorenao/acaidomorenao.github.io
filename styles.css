@@ -367,3 +367,18 @@ footer strong { color: var(--dourado); }
   margin-top: 0; font-weight: 800; font-size: 16px; cursor: pointer;
 }
 .check-colher input { width: 22px; height: 22px; accent-color: var(--dourado); }
+
+/* ---------- aviso de distância da tele-entrega ---------- */
+.aviso-entrega {
+  margin-top: 10px;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-weight: 700;
+  font-size: 15px;
+  background: var(--roxo-card2);
+  border: 1px solid var(--dourado);
+  color: var(--branco);
+}
+.aviso-entrega.gratis { border-color: #2E9E4F; }
+.aviso-entrega.taxa, .aviso-entrega.nao-confirmado { border-color: #E08A00; }
+.aviso-entrega.verificando { opacity: .75; font-weight: 400; }

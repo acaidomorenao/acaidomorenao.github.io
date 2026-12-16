@@ -119,6 +119,7 @@
         <input type="text" id="endereco" placeholder="Rua, número, bairro, ponto de referência" autocomplete="street-address">
       </label>
       <label class="check-mesmo-endereco"><input type="checkbox" id="mesmo-endereco"> Entrega no mesmo endereço de sempre</label>
+      <div id="aviso-entrega" class="aviso-entrega" hidden></div>
     </div>
     <label>Forma de pagamento
       <select id="pagamento">
@@ -152,7 +153,7 @@
       </label>
     </div>
     <button id="btn-enviar" class="btn btn-whats">Enviar pedido no WhatsApp</button>
-    <p class="obs">O pedido chega como mensagem no WhatsApp da loja. A taxa de entrega é combinada conforme a região.</p>
+    <p class="obs" id="obs-entrega">Entrega grátis até 2,8 km da loja; acima disso, a taxa é informada na conversa do WhatsApp.</p>
   </section>
 </main>
 

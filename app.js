@@ -90,7 +90,7 @@ var FALLBACK = {
     { dia: 'Sábado', produto: 'Marmita 1 L', preco: 38.99, obs: '' },
     { dia: 'Sábado', produto: 'Marmita 770 ml', preco: 30.99, obs: '' }
   ],
-  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5, pixChave: '66.840.972/0001-00', pixRazaoSocial: 'Marco Antônio Silva de Freitas', lojaFechada: false, lojaFechadaMensagem: '' }
+  config: { whatsapp: '5567991432309', acrescimoMarmita: 2, descontoPrimeira: 0.2, nutellaGarrafinha: 5, pixChave: '66.840.972/0001-00', pixRazaoSocial: 'Marco Antônio Silva de Freitas', lojaFechada: false, lojaFechadaMensagem: '', entregaGratisKm: 2.8 }
 };
 
 /* Colher: a caixinha já vem marcada. Esquecer a colher estraga o pedido de
@@ -193,6 +193,81 @@ function mensagemLojaFechada(data) {
   var m = data && data.config && data.config.lojaFechadaMensagem;
   m = m ? String(m).trim() : '';
   return m || 'Hoje a loja está fechada fora do previsto. Voltamos em breve! Obrigado pela compreensão.';
+}
+
+/* ---------- distância de entrega ---------- */
+/* Entrega própria grátis até o limite (padrão 2,8 km em linha reta;
+   editável na aba Config da planilha, chave entrega_gratis_km). Acima do
+   limite o pedido NÃO trava: o site avisa que a taxa será informada na
+   conversa e a observação vai junto na mensagem. Se o endereço não for
+   localizado, idem — nunca bloquear a venda por causa da verificação. */
+var LOJA_COORDS = { lat: -20.4881123, lon: -54.6156095 }; /* Rua Américo Carlos da Costa, 936 */
+var ENTREGA_GRATIS_KM_PADRAO = 2.8;
+function limiteEntregaGratisKm(data) {
+  var v = data && data.config ? num(data.config.entregaGratisKm, ENTREGA_GRATIS_KM_PADRAO) : ENTREGA_GRATIS_KM_PADRAO;
+  return (v > 0 && v <= 50) ? v : ENTREGA_GRATIS_KM_PADRAO;
+}
+function formatarKm(v) {
+  return (Math.round(v * 10) / 10).toFixed(1).replace('.', ',');
+}
+function distanciaKm(lat1, lon1, lat2, lon2) {
+  var rad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * rad;
+  var dLon = (lon2 - lon1) * rad;
+  var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+/* resultado: {lat, lon} localizado, ou null (não localizado/serviço fora).
+   Devolve {status: 'gratis'|'taxa'|'nao-confirmado', distanciaKm, limiteKm,
+   textoAviso (tela), textoMensagem (WhatsApp)}. */
+function avaliarEntrega(data, resultado) {
+  var limite = limiteEntregaGratisKm(data);
+  if (!resultado || typeof resultado.lat !== 'number' || typeof resultado.lon !== 'number' ||
+      isNaN(resultado.lat) || isNaN(resultado.lon)) {
+    return {
+      status: 'nao-confirmado', distanciaKm: null, limiteKm: limite,
+      textoAviso: 'Não conseguimos confirmar a distância. A taxa de entrega será informada na conversa do WhatsApp.',
+      textoMensagem: '🛵 Entrega: distância não confirmada pelo site — taxa a confirmar na conversa'
+    };
+  }
+  var dist = distanciaKm(LOJA_COORDS.lat, LOJA_COORDS.lon, resultado.lat, resultado.lon);
+  if (dist <= limite) {
+    return {
+      status: 'gratis', distanciaKm: dist, limiteKm: limite,
+      textoAviso: 'Entrega grátis 🛵 (seu endereço fica a ~' + formatarKm(dist) + ' km da loja)',
+      textoMensagem: '🛵 Entrega grátis (endereço a ~' + formatarKm(dist) + ' km da loja)'
+    };
+  }
+  return {
+    status: 'taxa', distanciaKm: dist, limiteKm: limite,
+    textoAviso: 'Seu endereço fica a mais de ' + formatarKm(limite) + ' km da loja. A taxa de entrega será informada na conversa do WhatsApp.',
+    textoMensagem: '🛵 Entrega: endereço a ~' + formatarKm(dist) + ' km da loja — taxa a confirmar na conversa'
+  };
+}
+/* Geocodifica com o Nominatim (OpenStreetMap, gratuito). Uma consulta por
+   endereço (quem chama faz debounce/cache). Busca restrita ao Brasil e
+   ancorada em Campo Grande/MS; resultado muito longe da loja (>50 km) é
+   tratado como não localizado — provavelmente é rua homônima de outra
+   cidade. Qualquer falha devolve null; nunca lança. */
+function geocodificarEndereco(endereco, fetchFn) {
+  var f = fetchFn || (typeof fetch !== 'undefined' ? fetch : null);
+  var texto = String(endereco || '').trim();
+  if (!f || texto.length < 5) return Promise.resolve(null);
+  var q = /campo grande/i.test(texto) ? texto : texto + ', Campo Grande, MS, Brasil';
+  var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=br' +
+    '&accept-language=pt-BR&q=' + encodeURIComponent(q);
+  return f(url, { headers: { 'Accept': 'application/json' } }).then(function (resp) {
+    if (!resp || !resp.ok) return null;
+    return resp.json();
+  }).then(function (lista) {
+    if (!lista || !lista.length) return null;
+    var lat = parseFloat(lista[0].lat);
+    var lon = parseFloat(lista[0].lon);
+    if (isNaN(lat) || isNaN(lon)) return null;
+    if (distanciaKm(LOJA_COORDS.lat, LOJA_COORDS.lon, lat, lon) > 50) return null;
+    return { lat: lat, lon: lon };
+  }).catch(function () { return null; });
 }
 
 /* ---------- promoções ---------- */
@@ -428,6 +503,11 @@ function montarMensagem(data, carrinho, checkout, ctx) {
   if (checkout.entrega === 'Tele-entrega') {
     if (checkout.mesmoEndereco) linhas.push('📍 Endereço: mesmo endereço de sempre');
     else if (checkout.endereco) linhas.push('📍 Endereço: ' + checkout.endereco);
+    /* resultado da verificação de distância (grátis / taxa a confirmar /
+       não confirmado); sem verificação, nenhuma linha extra */
+    if (checkout.entregaInfo && checkout.entregaInfo.textoMensagem) {
+      linhas.push(checkout.entregaInfo.textoMensagem);
+    }
   }
   linhas.push('💰 Total: ' + brl(totalCarrinho(data, carrinho, ctx)));
   if (ctx.primeiraCompra) linhas.push('(Primeira compra pelo WhatsApp — 20% OFF aplicado nos copos Monte seu Açaí)');
@@ -625,6 +705,7 @@ function aplicarPlanilha(dados, resultados) {
         if (conv.pix_razao_social) dados.config.pixRazaoSocial = String(conv.pix_razao_social);
         if (conv.loja_fechada !== undefined) dados.config.lojaFechada = valorSim(conv.loja_fechada);
         if (conv.loja_fechada_mensagem !== undefined) dados.config.lojaFechadaMensagem = conv.loja_fechada_mensagem ? String(conv.loja_fechada_mensagem) : '';
+        if (conv.entrega_gratis_km !== undefined) dados.config.entregaGratisKm = num(conv.entrega_gratis_km, ENTREGA_GRATIS_KM_PADRAO);
       }
       ok++;
     } catch (e) { /* mantém o fallback desta aba */ }
@@ -663,7 +744,11 @@ if (typeof module !== 'undefined' && module.exports) {
     carrinhoPrecisaColher: carrinhoPrecisaColher,
     lojaEstaFechada: lojaEstaFechada, mensagemLojaFechada: mensagemLojaFechada,
     promoDisponivel: promoDisponivel, COLHER_MARCADA_POR_PADRAO: COLHER_MARCADA_POR_PADRAO,
-    jaComprouPeloSite: jaComprouPeloSite, CHAVE_JA_COMPROU: CHAVE_JA_COMPROU
+    jaComprouPeloSite: jaComprouPeloSite, CHAVE_JA_COMPROU: CHAVE_JA_COMPROU,
+    LOJA_COORDS: LOJA_COORDS, ENTREGA_GRATIS_KM_PADRAO: ENTREGA_GRATIS_KM_PADRAO,
+    limiteEntregaGratisKm: limiteEntregaGratisKm, formatarKm: formatarKm,
+    distanciaKm: distanciaKm, avaliarEntrega: avaliarEntrega,
+    geocodificarEndereco: geocodificarEndereco
   };
 }
 
@@ -1246,15 +1331,91 @@ if (typeof document !== 'undefined') {
       var whatsSalvo = localStorage.getItem('acaidomorenao-whatsapp');
       if (whatsSalvo) whatsInput.value = whatsSalvo;
     } catch (e) {}
+    /* ----- verificação de distância da tele-entrega -----
+       Grátis até o limite da planilha (padrão 2,8 km em linha reta).
+       Acima ou sem confirmação, só avisa — nunca trava o pedido.
+       Uma consulta por endereço: debounce ao digitar + cache do último. */
+    var entregaInfoAtual = null;      /* resultado de avaliarEntrega */
+    var entregaEnderecoVerificado = null;
+    var entregaTimer = null;
+    var entregaSeq = 0;
+    function ehTeleEntrega() {
+      var r = document.querySelector('input[name="entrega"]:checked');
+      return !!r && r.value === 'Tele-entrega';
+    }
+    function mostrarAvisoEntrega(texto, classe) {
+      var aviso = $('aviso-entrega');
+      if (!aviso) return;
+      if (!texto) { aviso.hidden = true; aviso.textContent = ''; aviso.className = 'aviso-entrega'; return; }
+      aviso.hidden = false;
+      aviso.textContent = texto;
+      aviso.className = 'aviso-entrega' + (classe ? ' ' + classe : '');
+    }
+    function atualizarObsEntrega() {
+      var obs = $('obs-entrega');
+      if (obs) obs.textContent = 'Entrega grátis até ' + formatarKm(limiteEntregaGratisKm(DATA)) +
+        ' km da loja; acima disso, a taxa é informada na conversa do WhatsApp.';
+    }
+    function verificarDistancia() {
+      atualizarObsEntrega();
+      if (!ehTeleEntrega()) {
+        entregaInfoAtual = null;
+        entregaEnderecoVerificado = null;
+        mostrarAvisoEntrega(null);
+        return Promise.resolve(null);
+      }
+      var endereco = enderecoInput.value.trim();
+      if (!endereco) {
+        entregaInfoAtual = null;
+        entregaEnderecoVerificado = null;
+        mostrarAvisoEntrega(null);
+        return Promise.resolve(null);
+      }
+      if (endereco === entregaEnderecoVerificado && entregaInfoAtual) {
+        mostrarAvisoEntrega(entregaInfoAtual.textoAviso, entregaInfoAtual.status);
+        return Promise.resolve(entregaInfoAtual);
+      }
+      var seq = ++entregaSeq;
+      mostrarAvisoEntrega('Verificando a distância…', 'verificando');
+      /* cache local do último endereço consultado (sobrevive ao recarregar) */
+      var cache = null;
+      try { cache = JSON.parse(localStorage.getItem('acaidomorenao-distancia-cache') || 'null'); } catch (e) {}
+      var consulta = (cache && cache.endereco === endereco)
+        ? Promise.resolve(cache.resultado)
+        : geocodificarEndereco(endereco).then(function (resultado) {
+            try {
+              localStorage.setItem('acaidomorenao-distancia-cache',
+                JSON.stringify({ endereco: endereco, resultado: resultado }));
+            } catch (e) {}
+            return resultado;
+          });
+      return consulta.then(function (resultado) {
+        if (seq !== entregaSeq) return entregaInfoAtual; /* resposta velha */
+        entregaInfoAtual = avaliarEntrega(DATA, resultado);
+        entregaEnderecoVerificado = endereco;
+        if (ehTeleEntrega()) mostrarAvisoEntrega(entregaInfoAtual.textoAviso, entregaInfoAtual.status);
+        return entregaInfoAtual;
+      });
+    }
+    function agendarVerificacao() {
+      if (entregaTimer) clearTimeout(entregaTimer);
+      entregaTimer = setTimeout(verificarDistancia, 900);
+    }
+    enderecoInput.addEventListener('input', agendarVerificacao);
+    enderecoInput.addEventListener('blur', verificarDistancia);
     mesmoCb.addEventListener('change', function () {
       enderecoInput.disabled = mesmoCb.checked;
+      /* "mesmo endereço de sempre": verifica o endereço salvo que está no campo */
+      verificarDistancia();
     });
     var radios = document.querySelectorAll('input[name="entrega"]');
     Array.prototype.forEach.call(radios, function (r) {
       r.addEventListener('change', function () {
         $('campo-endereco').hidden = document.querySelector('input[name="entrega"]:checked').value !== 'Tele-entrega';
+        verificarDistancia();
       });
     });
+    atualizarObsEntrega();
     atualizarPrimeiraCompraBox();
     $('primeira-compra').addEventListener('change', function (e) {
       /* defesa extra: mesmo se a caixinha aparecer por algum cache antigo,
@@ -1305,20 +1466,35 @@ if (typeof document !== 'undefined') {
         }
       }
       var colherEl = $('precisa-colher');
-      var checkout = { nome: nome, whatsapp: whatsapp, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: pagamento, trocoPara: trocoPara, colher: colherEl ? colherEl.checked : COLHER_MARCADA_POR_PADRAO };
-      registrarPedido(DATA, carrinho, checkout, ctx());
-      var msg = montarMensagem(DATA, carrinho, checkout, ctx());
-      var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
-      window.open(url, '_blank');
-      /* marca neste aparelho que já houve compra pelo site: a caixinha dos
-         20% (primeira compra pelo WhatsApp) não aparece nos próximos pedidos */
-      try { localStorage.setItem(CHAVE_JA_COMPROU, 'sim'); } catch (e) {}
-      atualizarPrimeiraCompraBox();
-      /* Pedido enviado = pedido finalizado: zera o carrinho para o próximo
-         pedido não trazer os itens do anterior. O nome e o WhatsApp ficam
-         salvos no navegador e já vêm preenchidos da próxima vez. */
-      carrinho.length = 0;
-      renderCarrinho();
+      function enviarPedido(entregaInfo) {
+        var checkout = { nome: nome, whatsapp: whatsapp, entrega: entrega, endereco: endereco, mesmoEndereco: mesmoEndereco, pagamento: pagamento, trocoPara: trocoPara, colher: colherEl ? colherEl.checked : COLHER_MARCADA_POR_PADRAO, entregaInfo: entregaInfo };
+        registrarPedido(DATA, carrinho, checkout, ctx());
+        var msg = montarMensagem(DATA, carrinho, checkout, ctx());
+        var url = 'https://wa.me/' + DATA.config.whatsapp + '?text=' + encodeURIComponent(msg);
+        window.open(url, '_blank');
+        /* marca neste aparelho que já houve compra pelo site: a caixinha dos
+           20% (primeira compra pelo WhatsApp) não aparece nos próximos pedidos */
+        try { localStorage.setItem(CHAVE_JA_COMPROU, 'sim'); } catch (e) {}
+        atualizarPrimeiraCompraBox();
+        /* Pedido enviado = pedido finalizado: zera o carrinho para o próximo
+           pedido não trazer os itens do anterior. O nome e o WhatsApp ficam
+           salvos no navegador e já vêm preenchidos da próxima vez. */
+        carrinho.length = 0;
+        renderCarrinho();
+      }
+      if (entrega === 'Tele-entrega' && endereco && entregaEnderecoVerificado !== endereco) {
+        /* ainda não verificou este endereço: verifica agora (com teto de
+           espera) e envia em seguida, com ou sem confirmação */
+        var jaEnviou = false;
+        var enviarUmaVez = function (info) { if (!jaEnviou) { jaEnviou = true; enviarPedido(info); } };
+        setTimeout(function () { enviarUmaVez(avaliarEntrega(DATA, null)); }, 6000);
+        verificarDistancia().then(enviarUmaVez, function () { enviarUmaVez(avaliarEntrega(DATA, null)); });
+      } else if (entrega === 'Tele-entrega' && !endereco) {
+        /* "mesmo endereço de sempre" sem endereço salvo no campo */
+        enviarPedido(avaliarEntrega(DATA, null));
+      } else {
+        enviarPedido(entrega === 'Tele-entrega' ? entregaInfoAtual : null);
+      }
     });
   }
 
