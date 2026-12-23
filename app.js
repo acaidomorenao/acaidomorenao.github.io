@@ -408,6 +408,70 @@ function totalCarrinho(data, carrinho, ctx) {
   return Math.round(total * 100) / 100;
 }
 
+/* ---------- sugestão de adicional pago no carrinho ----------
+   Uma única sugestão por pedido, sorteada entre TODOS os adicionais pagos
+   ativos da planilha (não só Nutella), para a loja descobrir o que o
+   cliente aceita quando alguém oferece. Só entram copos do montador e
+   copos de combo — são os que têm estrutura/preço de adicional. Especial
+   e garrafinha ficam de fora. Não sugere para copo que já tem adicional
+   pago; se todos já têm, não aparece nada. Quem aceita ganha
+   origem:'sugestao' no adicional, visível no carrinho, na mensagem do
+   WhatsApp e no histórico — é assim que se mede a conversão. */
+function coposDoCarrinho(carrinho) {
+  var copos = [];
+  (carrinho || []).forEach(function (item, itemIdx) {
+    if (item.tipo === 'copo') {
+      copos.push({ numero: copos.length + 1, itemIdx: itemIdx, copoIdx: null, copo: item, combo: false });
+    } else if (item.tipo === 'combo') {
+      item.copos.forEach(function (copo, copoIdx) {
+        copos.push({ numero: copos.length + 1, itemIdx: itemIdx, copoIdx: copoIdx, copo: copo, combo: true });
+      });
+    }
+  });
+  return copos;
+}
+function copoTemAdicionalPago(copo) {
+  return (copo.adicionais || []).some(function (a) { return a.qtd > 0; });
+}
+function copoTemAdicional(copo, nome) {
+  return (copo.adicionais || []).some(function (a) { return a.nome === nome && a.qtd > 0; });
+}
+/* Copos que podem receber a sugestão: sem nenhum adicional pago ainda. */
+function coposSemAdicionalPago(carrinho) {
+  return coposDoCarrinho(carrinho).filter(function (c) { return !copoTemAdicionalPago(c.copo); });
+}
+function candidatosSugestao(data, carrinho) {
+  var alvos = coposSemAdicionalPago(carrinho);
+  if (!alvos.length) return [];
+  return data.adicionais.filter(function (ad) {
+    return ad.preco > 0 && alvos.some(function (c) { return !copoTemAdicional(c.copo, ad.nome); });
+  });
+}
+function escolherSugestao(data, carrinho, aleatorio) {
+  var candidatos = candidatosSugestao(data, carrinho);
+  if (!candidatos.length) return null;
+  var r = typeof aleatorio === 'function' ? aleatorio() : Math.random();
+  var i = Math.min(candidatos.length - 1, Math.max(0, Math.floor(r * candidatos.length)));
+  return candidatos[i];
+}
+/* Preço da sugestão naquele copo: marmita avulsa soma o acréscimo de
+   marmita, como qualquer adicional; copo de combo não soma. */
+function precoSugestaoNoCopo(data, adicional, alvo) {
+  var p = adicional.preco;
+  if (!alvo.combo && ehMarmita(alvo.copo.tamanho)) p += data.config.acrescimoMarmita;
+  return Math.round(p * 100) / 100;
+}
+function aplicarSugestao(carrinho, nomeAdicional, numerosCopos) {
+  var aplicados = [];
+  coposDoCarrinho(carrinho).forEach(function (alvo) {
+    if (numerosCopos.indexOf(alvo.numero) < 0) return;
+    if (copoTemAdicionalPago(alvo.copo) || copoTemAdicional(alvo.copo, nomeAdicional)) return;
+    alvo.copo.adicionais.push({ nome: nomeAdicional, qtd: 1, origem: 'sugestao' });
+    aplicados.push(alvo.numero);
+  });
+  return aplicados;
+}
+
 /* ---------- descrição dos itens (carrinho e mensagem) ---------- */
 function linhasAdicionais(data, adicionais, tamanhoNome) {
   var linhas = [];
@@ -415,7 +479,7 @@ function linhasAdicionais(data, adicionais, tamanhoNome) {
     var ad = adicionalPorNome(data, a.nome);
     if (!ad || a.qtd <= 0) return;
     var p = ad.preco + (ehMarmita(tamanhoNome) ? data.config.acrescimoMarmita : 0);
-    linhas.push('Adic: ' + a.nome + ' x' + a.qtd + ' — ' + brl(p * a.qtd));
+    linhas.push('Adic: ' + a.nome + ' x' + a.qtd + (a.origem === 'sugestao' ? ' (via sugestão)' : '') + ' — ' + brl(p * a.qtd));
   });
   return linhas;
 }
@@ -457,7 +521,7 @@ function textoAdicionais(data, adicionais, tamanhoNome, semAcrescimo) {
     var ad = adicionalPorNome(data, a.nome);
     if (!ad || a.qtd <= 0) return;
     var p = ad.preco + ((!semAcrescimo && ehMarmita(tamanhoNome)) ? data.config.acrescimoMarmita : 0);
-    partes.push(a.nome + (a.qtd > 1 ? ' x' + a.qtd : '') + ' - ' + brl(p * a.qtd));
+    partes.push(a.nome + (a.qtd > 1 ? ' x' + a.qtd : '') + (a.origem === 'sugestao' ? ' (via sugestão)' : '') + ' - ' + brl(p * a.qtd));
   });
   return partes.join(', ');
 }
@@ -748,7 +812,10 @@ if (typeof module !== 'undefined' && module.exports) {
     LOJA_COORDS: LOJA_COORDS, ENTREGA_GRATIS_KM_PADRAO: ENTREGA_GRATIS_KM_PADRAO,
     limiteEntregaGratisKm: limiteEntregaGratisKm, formatarKm: formatarKm,
     distanciaKm: distanciaKm, avaliarEntrega: avaliarEntrega,
-    geocodificarEndereco: geocodificarEndereco
+    geocodificarEndereco: geocodificarEndereco,
+    coposDoCarrinho: coposDoCarrinho, coposSemAdicionalPago: coposSemAdicionalPago,
+    candidatosSugestao: candidatosSugestao, escolherSugestao: escolherSugestao,
+    precoSugestaoNoCopo: precoSugestaoNoCopo, aplicarSugestao: aplicarSugestao
   };
 }
 
@@ -1239,6 +1306,110 @@ if (typeof document !== 'undefined') {
     return (isNaN(v) || v <= 0) ? null : v;
   }
 
+  /* ----- sugestão de adicional pago (uma por pedido, no carrinho) ----- */
+  var sugestaoEstado = { nome: null, encerrada: false, escolhendoCopo: false, recado: '' };
+  function renderSugestao() {
+    var box = $('sugestao-adicional');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!carrinho.length) {
+      sugestaoEstado = { nome: null, encerrada: false, escolhendoCopo: false, recado: '' };
+      box.hidden = true;
+      return;
+    }
+    if (sugestaoEstado.encerrada) {
+      if (sugestaoEstado.recado) {
+        box.hidden = false;
+        box.appendChild(el('p', 'sugestao-recado', sugestaoEstado.recado));
+      } else box.hidden = true;
+      return;
+    }
+    var alvos = coposSemAdicionalPago(carrinho);
+    var candidatos = candidatosSugestao(DATA, carrinho);
+    if (!alvos.length || !candidatos.length) { box.hidden = true; return; }
+    /* mantém a mesma sugestão enquanto o carrinho muda de leve; só sorteia
+       outra se a atual deixar de ser válida (ex.: item pausado na planilha) */
+    var atual = null;
+    candidatos.forEach(function (ad) { if (ad.nome === sugestaoEstado.nome) atual = ad; });
+    if (!atual) {
+      atual = escolherSugestao(DATA, carrinho);
+      sugestaoEstado.nome = atual ? atual.nome : null;
+      sugestaoEstado.escolhendoCopo = false;
+    }
+    if (!atual) { box.hidden = true; return; }
+    box.hidden = false;
+
+    var totalTodos = alvos.reduce(function (s, alvo) { return s + precoSugestaoNoCopo(DATA, atual, alvo); }, 0);
+    var precoUm = precoSugestaoNoCopo(DATA, atual, alvos[0]);
+    var mesmoPreco = alvos.every(function (alvo) { return precoSugestaoNoCopo(DATA, atual, alvo) === precoUm; });
+
+    box.appendChild(el('div', 'sugestao-titulo', '✨ Que tal deixar ainda melhor?'));
+    var texto = 'Adicione ' + atual.nome + (atual.detalhe ? ' (' + atual.detalhe + ')' : '') +
+      ' por ' + brl(precoUm) + (alvos.length > 1 && mesmoPreco ? ' em cada copo' : '') + '.';
+    box.appendChild(el('p', 'sugestao-texto', texto));
+
+    function concluir(recado) {
+      sugestaoEstado.encerrada = true;
+      sugestaoEstado.escolhendoCopo = false;
+      sugestaoEstado.recado = recado || '';
+      renderCarrinho();
+    }
+    function adicionar(numeros) {
+      var aplicados = aplicarSugestao(carrinho, atual.nome, numeros);
+      if (!aplicados.length) { concluir(''); return; }
+      var onde = aplicados.length === 1
+        ? 'no Copo ' + aplicados[0]
+        : 'nos Copos ' + aplicados.join(', ');
+      concluir('✓ ' + atual.nome + ' adicionado ' + onde + '.');
+    }
+
+    var botoes = el('div', 'sugestao-botoes');
+    if (sugestaoEstado.escolhendoCopo && alvos.length > 1) {
+      box.appendChild(el('p', 'sugestao-pergunta', 'Em qual copo?'));
+      alvos.forEach(function (alvo) {
+        var b = el('button', 'btn btn-sugestao', 'Copo ' + alvo.numero + ' · ' + alvo.copo.tamanho +
+          ' — ' + brl(precoSugestaoNoCopo(DATA, atual, alvo)));
+        b.type = 'button';
+        b.addEventListener('click', function () { adicionar([alvo.numero]); });
+        botoes.appendChild(b);
+      });
+      var voltar = el('button', 'btn btn-sugestao-recusar', 'Voltar');
+      voltar.type = 'button';
+      voltar.addEventListener('click', function () {
+        sugestaoEstado.escolhendoCopo = false;
+        renderSugestao();
+      });
+      botoes.appendChild(voltar);
+    } else if (alvos.length === 1) {
+      var bUm = el('button', 'btn btn-sugestao', 'Adicionar por ' + brl(precoUm));
+      bUm.type = 'button';
+      bUm.addEventListener('click', function () { adicionar([alvos[0].numero]); });
+      botoes.appendChild(bUm);
+    } else {
+      var bTodos = el('button', 'btn btn-sugestao',
+        'Adicionar nos ' + alvos.length + ' copos · ' + brl(totalTodos));
+      bTodos.type = 'button';
+      bTodos.addEventListener('click', function () {
+        adicionar(alvos.map(function (a) { return a.numero; }));
+      });
+      botoes.appendChild(bTodos);
+      var bUmCopo = el('button', 'btn btn-sugestao-secundario', 'Adicionar em 1 copo');
+      bUmCopo.type = 'button';
+      bUmCopo.addEventListener('click', function () {
+        sugestaoEstado.escolhendoCopo = true;
+        renderSugestao();
+      });
+      botoes.appendChild(bUmCopo);
+    }
+    if (!sugestaoEstado.escolhendoCopo) {
+      var recusar = el('button', 'btn btn-sugestao-recusar', 'Não, obrigado');
+      recusar.type = 'button';
+      recusar.addEventListener('click', function () { concluir('Tudo bem, sem adicional. 👍'); });
+      botoes.appendChild(recusar);
+    }
+    box.appendChild(botoes);
+  }
+
   /* ----- carrinho ----- */
   function renderCarrinho() {
     var box = $('itens-carrinho');
@@ -1266,6 +1437,7 @@ if (typeof document !== 'undefined') {
       linha.appendChild(direita);
       box.appendChild(linha);
     });
+    renderSugestao();
     $('total-carrinho').textContent = brl(totalCarrinho(DATA, carrinho, ctx()));
     var flut = $('btn-carrinho-flutuante');
     if (flut) {
